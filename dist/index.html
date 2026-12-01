@@ -65,7 +65,7 @@
                   </div>
                 </div>
                 <div class="boss" id="boss" hidden><b>The Hollow Warden</b><div class="meter health"><span id="boss-meter"></span></div></div>
-                <div id="objective" class="objective" hidden><span data-icon="lantern" aria-hidden="true"></span> Return to the surface</div>
+                <div id="objective" class="objective" hidden><span data-icon="lantern" aria-hidden="true"></span><span>Return to the surface<small id="pursuit-timer" hidden></small></span></div>
                 <div id="special-panel" class="special-panel" hidden>
                   <img id="equipped-art" alt="" draggable="false">
                   <div><small id="equipped-name"></small><b id="special-name"></b><small id="special-state">Ready</small></div>
@@ -105,6 +105,7 @@
               <div class="meter food" id="hunger" role="meter" aria-label="Satiety"><span></span></div>
               <div class="numbers"><span><i data-icon="coin"></i> Gold <b id="gold">0</b></span><span><i data-icon="swords"></i> Slain <b id="kills">0</b></span></div>
               <div class="hud-dashes"><span>Dash</span><span class="dash-pips" id="dash-pips" role="img" aria-label="Two dashes ready"><i></i><i></i></span><kbd>Shift</kbd></div>
+              <div id="relic-strip" class="relic-strip" aria-label="Bound relics" hidden></div>
               <div class="effects" id="statuses" hidden></div>
             </section>
             <section class="panel map-panel">
@@ -114,6 +115,7 @@
                 <div id="map-placeholder"><span data-icon="compass" aria-hidden="true"></span><small>Awaiting descent</small></div>
               </div>
               <div class="map-legend"><span><b class="map-player"></b> You</span><span><b class="map-down"></b> Down</span><span><b class="map-up"></b> Up</span></div>
+              <div id="escape-legend" class="map-legend escape-legend" hidden><span><b class="map-seal"></b> Sealed</span><span><b class="map-passage"></b> New passage</span></div>
             </section>
             <section class="panel journal">
               <h2><span class="outline-icon" data-icon="journal" aria-hidden="true"></span> Expedition log</h2>
@@ -143,7 +145,7 @@
         <div id="records-content"></div>
       </section>
     </main>
-    <footer><span>VAULTLIGHT <i></i> VERSION 1.2</span><button class="text-button" data-dialog="credits">Credits</button></footer>
+    <footer><span>VAULTLIGHT <i></i> VERSION 1.3</span><button class="text-button" data-dialog="credits">Credits</button></footer>
     <dialog id="modal" aria-labelledby="dialog-title"><div class="dialog-head"><div><p id="dialog-kicker" class="eyebrow"></p><h2 id="dialog-title"></h2></div><button class="icon-button" id="close-modal" aria-label="Close" data-icon="close"></button></div><div id="dialog-body" class="dialog-body"></div></dialog>
     <div id="toast" role="status" aria-live="polite" hidden></div>
   </div>

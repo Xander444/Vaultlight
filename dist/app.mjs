@@ -1,4 +1,4 @@
-import { ART, ITEMS, ITEM_LIST, WEAPON_SPECIALS, CATEGORIES, FOES, THEMES, DEPTH } from './catalog.mjs';
+import { ART, ITEMS, ITEM_LIST, RELICS, WEAPON_SPECIALS, CATEGORIES, FOES, THEMES, DEPTH } from './catalog.mjs';
 import { BAG_LIMIT, bagItem, clamp, dist } from './world.mjs';
 import { Expedition, itemPresentation, MODES } from './game.mjs';
 import { VaultScene, drawMap } from './scene.mjs';
@@ -163,14 +163,17 @@ const game=new Expedition((event,value)=>{
   if(event==='vfx'){
     if(value.name==='hurt'){
       const el=$('#damage');el.classList.remove('flare');void el.offsetWidth;el.classList.add('flare');
-    } else if(!lowMotion || ['swing','blade','bladeHit','chargeReady','shockwave','rift'].includes(value.name)) scene?.burst(value);
+    } else if(!lowMotion || ['swing','blade','bladeHit','chargeReady','shockwave','rift','cinder'].includes(value.name)) scene?.burst(value);
   }
+  if(event==='relic' && value.length) openModal('relic',value);
   if(event==='end') showEnd(value);
 });
 function showLanding() {
   endResult=null;
   $('#landing').hidden=false;$('#ending').hidden=true;canvas.hidden=true;$('#game-overlay').hidden=true;
   $('#new-run').hidden=!saved;
+  $('#relic-strip').hidden=true;
+  $('#escape-legend').hidden=true;
   $('#landing-difficulty').innerHTML=saved?'':difficultyChoices('landing-mode');
   const detail=$('#continue-detail');
   detail.hidden=!saved;
@@ -323,6 +326,20 @@ function renderHUD() {
   $('#location').textContent=THEMES[Math.floor((r.depth-1)/2)].name;
   $('#floor-indicator').textContent='FLOOR '+String(r.depth).padStart(2,'0')+' / '+String(DEPTH).padStart(2,'0')+' · '+game.mode.name.toUpperCase();
   $('#objective').hidden=!r.lantern;
+  const escape=game.floor.escape;
+  $('#escape-legend').hidden=!escape;
+  const pursuit=$('#pursuit-timer');
+  pursuit.hidden=!(escape?.nextPatrol!=null && escape.patrols<game.mode.pursuit);
+  if(!pursuit.hidden) pursuit.textContent='Pursuer in '+Math.max(0,Math.ceil(escape.nextPatrol-r.clock))+'s';
+  const relics=$('#relic-strip');
+  const relicKey=r.relics.join('|');
+  relics.hidden=!r.relics.length;
+  if(relics.dataset.state!==relicKey){
+    relics.dataset.state=relicKey;
+    relics.innerHTML='<button class="text-button" data-dialog="relics"><span class="relic-icons">'+
+      r.relics.map(id=>'<i style="color:'+RELICS[id].tint+'" title="'+esc(RELICS[id].name)+'">'+svg(RELICS[id].glyph)+'</i>').join('')+
+      '</span><span>Relics</span></button>';
+  }
   const near=game.near(), interact=$('#interact');
   interact.hidden=!near;
   if(near) $('span',interact).textContent=near.label;
@@ -340,11 +357,11 @@ function help() {
   ];
   return '<p>Descend eight procedural floors, defeat the Hollow Warden, pick up the Vaultlight, then climb back to the stairs where you entered.</p><div class="control-list">'+
     controls.map(([a,b])=>'<div><span>'+a+'</span><span>'+b+'</span></div>').join('')+
-    '</div><p>With a sword equipped, tap or hold Attack for a three-hit combo. Attack as you dash for a dash strike. Each weapon has a chargeable ability. Check the pack for details.</p><p style="margin-top:8px">Walk over loot to collect it. Equip gear and assign quick slots from the pack. Watch for red attack circles and eat before your satiety runs out.</p><p class="muted" style="margin-top:8px">On touchscreens, the movement pad and action buttons appear inside the dungeon. Menus pause the action.</p>'+
+    '</div><p>Purple shrines on floors 2, 4, and 6 offer a choice of one relic. On the ascent, green map tiles mark opened passages and red ones mark sealed routes.</p><p style="margin-top:8px">With a sword equipped, tap or hold Attack for a three-hit combo. Attack as you dash for a dash strike. Each weapon has a chargeable ability. Check the pack for details.</p><p style="margin-top:8px">Walk over loot to collect it. Equip gear and assign quick slots from the pack. Watch for red attack circles and eat before your satiety runs out.</p><p class="muted" style="margin-top:8px">On touchscreens, the movement pad and action buttons appear inside the dungeon. Menus pause the action.</p>'+
     (helpFromPause?'<div class="dialog-buttons"><button class="secondary" data-dialog="pause">Back to pause menu</button></div>':'');
 }
 function openModal(name, data) {
-  if(['pause','inventory','map','journal'].includes(name)&&game.phase!=='playing') return;
+  if(['pause','inventory','map','journal','relic','relics'].includes(name)&&game.phase!=='playing') return;
   if(name==='help') helpFromPause=dialog==='pause';
   dialog=name;
   clearGameInputs();
@@ -354,6 +371,7 @@ function openModal(name, data) {
     inventory:['EXPEDITION SUPPLIES','Your pack'],map:['FLOOR '+(game.run?.depth??''),'Floor map'],
     pause:['EXPEDITION PAUSED','Take a breath'],abandon:['START OVER','Leave this expedition?'],
     'new-expedition':['NEW EXPEDITION','Choose your difficulty'],journal:['EXPEDITION','Journal'],
+    relic:['FLOOR '+(game.run?.depth??''),'Choose a relic'],relics:['EXPEDITION','Bound relics'],
     graphics:['GRAPHICS','3D graphics unavailable'],item:['COMPENDIUM',ITEMS[data]?.name??'Item']
   };
   $('#dialog-kicker').textContent=labels[name][0];$('#dialog-title').textContent=labels[name][1];
@@ -366,13 +384,25 @@ function openModal(name, data) {
     '<label>Auto-aim with keyboard and touch<input id="assist" type="checkbox" '+(options.assist?'checked':'')+'></label>'+
     '<p id="settings-note" class="muted">Difficulty and seed apply to the next expedition.</p>'+
     (game.run?'<p class="muted">Current seed <b>'+seedCode(game.run.seed)+'</b></p>':'')+'</div>';
-  if(name==='pause') body.innerHTML='<p>'+game.mode.name+' · Floor '+game.run.depth+' · Level '+game.run.level+' · '+seedCode(game.run.seed)+'</p><div class="dialog-buttons"><button class="primary" data-close>Resume</button><button class="secondary" data-dialog="help">How to play</button><button class="secondary" data-dialog="journal">Expedition log</button><button class="secondary" data-open-page="codex">Compendium</button><button class="secondary" data-dialog="settings">Settings</button><button class="secondary" data-quit>Save &amp; return to title</button></div>';
+  if(name==='pause') body.innerHTML='<p>'+game.mode.name+' · Floor '+game.run.depth+' · Level '+game.run.level+' · '+seedCode(game.run.seed)+'</p><div class="dialog-buttons"><button class="primary" data-close>Resume</button><button class="secondary" data-dialog="help">How to play</button><button class="secondary" data-dialog="journal">Expedition log</button><button class="secondary" data-dialog="relics">Bound relics</button><button class="secondary" data-open-page="codex">Compendium</button><button class="secondary" data-dialog="settings">Settings</button><button class="secondary" data-quit>Save &amp; return to title</button></div>';
   if(name==='abandon'||name==='new-expedition') body.innerHTML=
     (name==='abandon'?'<p>Beginning again discards the current expedition and its pack.</p>':'')+
     difficultyChoices('modal-mode')+
     '<div class="dialog-buttons"><button class="primary" data-confirm-new>Begin expedition</button><button class="secondary" data-close>Cancel</button></div>';
   if(name==='journal') body.innerHTML=game.run.log.map(e=>'<p>'+esc(e.text)+'</p>').join('')+
     '<div class="dialog-buttons"><button class="secondary" data-dialog="pause">Back to pause menu</button></div>';
+  if(name==='relic') body.innerHTML=
+    '<p>Choose one relic to carry for the rest of this run.</p><div class="relic-draft">'+data.map(id=>{
+      const relic=RELICS[id];
+      return '<button type="button" class="relic-card" data-claim-relic="'+id+'" style="--relic:'+relic.tint+'">'+
+        '<span class="relic-glyph">'+svg(relic.glyph)+'</span><b>'+esc(relic.name)+'</b><span>'+esc(relic.description)+'</span></button>';
+    }).join('')+'</div>';
+  if(name==='relics') body.innerHTML=game.run.relics.length?
+    '<div class="relic-list">'+game.run.relics.map(id=>{
+      const relic=RELICS[id];
+      return '<section class="relic-info" style="--relic:'+relic.tint+'"><span class="relic-glyph">'+
+        svg(relic.glyph)+'</span><div><b>'+esc(relic.name)+'</b><p>'+esc(relic.description)+'</p></div></section>';
+    }).join('')+'</div>':'<p>Find relic shrines on floors 2, 4, and 6.</p>';
   if(name==='graphics') body.innerHTML='<p>Vaultlight needs WebGL 2. Try a current browser with hardware acceleration enabled, then begin the expedition again.</p><div class="dialog-buttons"><button class="secondary" data-close>Return to title</button></div>';
   if(name==='item'){
     const d=itemPresentation(null,{id:data},true);
@@ -381,6 +411,8 @@ function openModal(name, data) {
   if(name==='inventory') renderPack();
   if(name==='map') {
     body.innerHTML='<canvas id="big-map" class="big-map" width="620" height="422" aria-label="Explored floor map"></canvas><div class="map-legend"><span><b class="map-player"></b> You</span><span><b class="map-down"></b> Down</span><span><b class="map-up"></b> Up</span></div>';
+    if(game.floor.escape) body.insertAdjacentHTML('beforeend',
+      '<div class="map-legend escape-legend"><span><b class="map-seal"></b> Sealed</span><span><b class="map-passage"></b> New passage</span></div>');
     drawMap($('#big-map'),game,true);
   }
   if(!modal.open) modal.showModal();
@@ -447,6 +479,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.dialog) openModal(b.dataset.dialog);
   if(b.id==='close-modal'||b.hasAttribute('data-close')) closeModal();
   if(b.hasAttribute('data-confirm-new')) {saved=null;storage.remove('run');begin(true);}
+  if(b.dataset.claimRelic && dialog==='relic' && game.claimRelic(b.dataset.claimRelic)) closeModal();
   if(b.hasAttribute('data-quit')) {
     persist();saved=game.run;game.phase='menu';game.run=null;endResult=null;clearGameInputs();
     closeModal();showLanding();quickKey='';logKey='';dirty=true;

@@ -315,18 +315,20 @@ export class VaultScene {
     fogColor.value.set('#08090b').lerp(new T.Color(theme.haze),.14);
     this.sconces.forEach(l=>l.color.set(theme.light));
     const ground=[], walls=[], caps=[], trim=[];
+    const gates=new Set(f.escape?.sealed), passages=new Set(f.escape?.shortcut);
+    const gateColor=new T.Color('#87584f'), passageColor=new T.Color('#56917f');
     const base=new T.Color(theme.floor), wall=new T.Color(theme.stone);
     function flavor(c,reduction=.0) { return c.clone().multiplyScalar(.82+r()*.31-reduction); }
     const isOpen=(x,z)=>Boolean(f.grid[z*WIDTH+x]);
     for(let z=1;z<HEIGHT-1;z++) for(let x=1;x<WIDTH-1;x++){
       if(isOpen(x,z)) {
-        ground.push([x,-.105,z,.975,.19,.975,flavor(base)]);
+        ground.push([x,-.105,z,.975,.19,.975,flavor(passages.has(tile(x,z))?passageColor:base)]);
         if(r()<.16) {
           trim.push([x+(r()-.5)*.5,-.004,z+(r()-.5)*.51,.13+r()*.22,.022,.105+r()*.15,flavor(base,.15),r()*6.3]);
         }
       } else if(isOpen(x+1,z)||isOpen(x-1,z)||isOpen(x,z+1)||isOpen(x,z-1)) {
         const height=.88+r()*.21;
-        walls.push([x,height*.5-.08,z,.99,height,.99,flavor(wall)]);
+        walls.push([x,height*.5-.08,z,.99,height,.99,flavor(gates.has(tile(x,z))?gateColor:wall)]);
         caps.push([x,height-.075,z,.995,.115,.995,flavor(wall,-.09)]);
         if(isOpen(x,z+1)) trim.push([x,height*.26,z+.49,1.01,.083,.06,flavor(wall,.12)]);
         if(isOpen(x,z-1)) trim.push([x,height*.26,z-.49,1.01,.083,.06,flavor(wall,.12)]);
@@ -362,6 +364,20 @@ export class VaultScene {
     shape(altar,box,'#4e4842',0,.08,0,1,.16,.82);
     shape(altar,gem,plain('#80d6a8',true),0,.87,0,.33,.49,.33);
     this.group.add(altar);
+    this.relicPillar=null;
+    if(f.shrine){
+      const shrine=new T.Group();
+      shrine.position.set(f.shrine.x,0,f.shrine.z);
+      shape(shrine,cylinder,'#766778',0,.27,0,.67,.54,.67);
+      shape(shrine,cylinder,'#a18a91',0,.57,0,.78,.14,.78);
+      const jewel=shape(shrine,gem,plain('#d8a6ed',true),0,.93,0,.32,.48,.32);
+      const halo=discMesh(ring,'#b381d5',.56);
+      halo.position.y=.028;
+      halo.scale.setScalar(.59);
+      shrine.add(halo);
+      this.group.add(shrine);
+      this.relicPillar={shrine,jewel,halo};
+    }
     for(const c of f.chests){
       const group=new T.Group();group.position.set(c.x,0,c.z);
       const boards=plain('#7e5740'), edging=plain('#aa8960');
@@ -395,6 +411,13 @@ export class VaultScene {
   burst(v) {
     if(!this.group) return;
     if(v.name==='blade') {this.bladeEffect(v);return;}
+    if(v.name==='cinder') {
+      const embers=crescent(v,false);
+      embers.position.set(v.x,0,v.z);
+      embers.scale.y=.18;
+      this.addEffect(embers,3,t=>{embers.material.opacity=(.45+Math.sin(t*18)*.14)*(1-t*.85);});
+      return;
+    }
     if(v.name==='bladeHit') {this.bladeImpact(v);return;}
     if(v.name==='dashTrail') {if(!this.lowMotion)this.dashTrail(v);return;}
     if(v.name==='chargeReady') {this.chargeFlash(v);return;}
@@ -574,6 +597,13 @@ export class VaultScene {
     });
     for(const o of this.torches) o.flame.scale.y=.41+Math.sin(t*9+o.x)*.073;
     this.poseHero(game,t);
+    if(this.relicPillar){
+      const {shrine,jewel,halo}=this.relicPillar;
+      shrine.visible=dist(f.shrine,p)<vision+1 && visible(f,p.x,p.z,f.shrine.x,f.shrine.z);
+      halo.visible=jewel.visible=!f.shrine.claimed && !game.run.lantern;
+      jewel.rotation.y=t*1.4;
+      jewel.position.y=.94+Math.sin(t*2.7)*.07;
+    }
     for(const e of f.enemies) {
       let model=this.foes.get(e.id);
       if(model && (model.kind!==e.kind || e.hp<=0)) {
@@ -655,14 +685,24 @@ export function drawMap(canvas, game, big=false) {
   c.clearRect(0,0,w,h);
   c.fillStyle='#111313';c.fillRect(0,0,w,h);
   for(let z=0;z<HEIGHT;z++) for(let x=0;x<WIDTH;x++){
-    if(!f.seen[tile(x,z)]) continue;
+    const index=tile(x,z);
+    if(!f.grid[index] || !f.seen[index]) continue;
     const nearby=Math.hypot(x-p.x,z-p.z)<game.viewRange();
     draw(x,z,1.03,1.03,nearby?'#5e5849':'#393732');
   }
   const known=(v)=>f.seen[tile(v.x,v.z)];
-  if(known(f.start)) draw(f.start.x-.08,f.start.z-.08,1.2,1.2,'#7db29d');
-  if(known(f.end) && f.depth<DEPTH) draw(f.end.x-.08,f.end.z-.08,1.2,1.2,'#deb16b');
-  if(known(f.altar) && f.altar.used<3) draw(f.altar.x,f.altar.z,1,1,'#91baa4');
+  const waystone=game.hasRelic('waystone');
+  const drawChanges=(cells,color)=>{
+    for(const index of cells ?? []){
+      if(f.seen[index] || waystone) draw(index%WIDTH,Math.floor(index/WIDTH),1,1,color);
+    }
+  };
+  drawChanges(f.escape?.shortcut,'#4eae91');
+  drawChanges(f.escape?.sealed,'#c55e53');
+  if(waystone || known(f.start)) draw(f.start.x-.08,f.start.z-.08,1.2,1.2,'#7db29d');
+  if((waystone || known(f.end)) && f.depth<DEPTH) draw(f.end.x-.08,f.end.z-.08,1.2,1.2,'#deb16b');
+  if((waystone || known(f.altar)) && f.altar.used<3) draw(f.altar.x,f.altar.z,1,1,'#91baa4');
+  if(f.shrine && !f.shrine.claimed && !game.run.lantern && known(f.shrine)) draw(f.shrine.x,f.shrine.z,1,1,'#c89cef');
   for(const x of f.chests) if(!x.open&&(known(x)||f.mapFlags.loot)) draw(x.x+.12,x.z+.12,.76,.76,'#ccb383');
   for(const x of f.traps) if(x.revealed&&!x.spent&&(known(x)||game.seer())) draw(x.x+.16,x.z+.16,.68,.68,'#bf6b5f');
   for(const x of f.loot) if(!x.taken&&(f.mapFlags.loot|| f.mapFlags.food&&ITEMS[x.id].type==='food' || x.id==='light'&&known(x))) draw(x.x+.22,x.z+.22,.56,.56,'#9fc6b0');

@@ -4,13 +4,13 @@ An original, single-player real-time 3D roguelike. Explore eight floors, defeat 
 
 ## Play and publish
 
-Choose **Easy**, **Medium**, or **Hard** when starting an expedition. Easy gives extra healing and lowers enemy damage. Hard gives less healing, raises enemy damage and hunger, and makes foes recover faster between attacks. Runs open fullscreen where the browser allows it. The fullscreen button can switch between native fullscreen and a play screen that fills the tab.
+Choose **Easy**, **Medium**, or **Hard** when starting an expedition. Easy gives extra healing and lowers enemy damage. Medium raises hunger and slows recovery. Hard also starts with less food, reduces drops and recovery from leveling, and makes foes attack more often. Runs open fullscreen where the browser allows it. The fullscreen button can switch between native fullscreen and a play screen that fills the tab.
 
-Open **Vaultlight.html** in a modern WebGL 2 browser to play the offline edition included in the release ZIP. Hardware acceleration should be enabled. The offline edition stores progress in that browser where local file storage is available.
+Vaultlight runs in a modern browser with WebGL 2 and hardware acceleration. To play from this checkout, run `python3 -m http.server 8080 --directory dist` in the repository root and open `http://localhost:8080`. Progress stays in the browser.
 
-For a website, upload the **contents of dist/** to the document root of any static host. Keep the directories intact and serve `.mjs` files as JavaScript. This edition needs no build command, sign-in, server code, third-party CDN, or API key. To test the hosted edition locally, run `python3 -m http.server 8080 --directory dist` from the release directory and open `http://localhost:8080`.
+For a website, upload the **contents of dist/** to the document root of any static host. Keep the directories intact and serve `.mjs` files as JavaScript. This edition needs no build command, sign-in, server code, third-party CDN, or API key.
 
-The complete editable web source lives in **dist/**. The offline edition is a bundled copy of the same release.
+The complete editable web source lives in **dist/**.
 
 ## Controls
 
@@ -43,6 +43,27 @@ The Watchman Blade and Gatebreaker chain three attacks when you tap or hold Atta
 | Ash Pike | Pike Rush |
 
 Touch players have a movement pad and action controls on the dungeon screen. The compendium explains all 81 items. Opening a menu pauses the expedition. Difficulty, seed, sound, and aim assist are in Settings.
+
+## Relics and the ascent
+
+Shrines near the arrival stairs on floors 2, 4, and 6 offer three relics. Choose one at each shrine. A relic stays with you for that expedition, including when you save and continue.
+
+| Relic | Effect |
+| --- | --- |
+| Cinder Wake | Ember Sweep leaves a burning arc for three seconds. |
+| Second Cut | Returning Disc splits into two weaker discs when space allows. |
+| Last Inch | Dodging a strike empowers your next weapon attack by 45% for four seconds. |
+| Waystone | Reveal stairs, supply altars, and opened passages on the map. |
+| Bitter Salt | Break the first triggered trap on each floor without harm. |
+| Grave Tithe | Recover seven satiety for every four kills after taking this relic. |
+
+After recovering the Vaultlight, gates may close and new passages open. The map highlights discovered new passages in green and old gates in red. On Medium and Hard, carrying the lantern drains food faster and waiting draws pursuers. Most magical rings also increase food consumption in those modes.
+
+### Design references
+
+- Rogue's original guide treats food, unidentified magic, and the return trip as part of surviving a run. [A Guide to the Dungeons of Doom](https://github.com/kngwyu/rogue5.4.4/blob/master/rogue.doc.in)
+- Brogue makes food finite and uses its placement to keep successful runs possible while rewarding efficient routing. [Brogue fundamentals](https://brogue.wiki/wiki/Brogue_fundamentals)
+- NetHack turns the recovered amulet into a further objective before victory. Vaultlight uses that idea to make the return trip feel like a new leg of the run. [NetHack Guidebook](https://www.nethack.org/v367/Guidebook.html)
 
 ## Credits
 

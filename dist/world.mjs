@@ -39,7 +39,7 @@ export function createRun(seed, difficulty = 'standard') {
   }
   const run = {
     seed, difficulty, depth: 1, deepest: 1, clock: 0, gold: 0, xp: 0, level: 1,
-    kills: 0, lantern: false, floors: {}, known: {heal:true}, appearance,
+    kills: 0, lantern: false, floors: {}, known: {heal:true}, appearance, relics: [], titheKills: 0,
     bag: [], quick: [null,null,null,null], equipment: {weapon: null, armor: null, ring: null}, nextUid: 1,
     player: { x:0,z:0,hp:62,maxHp:62,food:92,strength:0,weak:0,fx:{},angle:0 },
     log: [], stats: {found:0,spent:0}
@@ -49,7 +49,7 @@ export function createRun(seed, difficulty = 'standard') {
   run.equipment.weapon = blade.uid;
   run.equipment.armor = coat.uid;
   run.quick[0] = addItem(run, 'heal', {count: difficulty==='story' ? 3 : difficulty==='hard' ? 1 : 2, safe:true}).uid;
-  run.quick[1] = addItem(run, 'bread', {count: 2, safe:true}).uid;
+  run.quick[1] = addItem(run, 'bread', {count: difficulty==='hard' ? 1 : 2, safe:true}).uid;
   return run;
 }
 export function addItem(run, id, options = {}) {
@@ -99,7 +99,7 @@ export function spawnFoe(index, point, depth, id) {
     angle:0, fx:{}, alert:false, cooldown: .7, wind:0, route: null, hitUntil:0
   };
 }
-export function createFloor(seed, depth) {
+export function createFloor(seed, depth, difficulty = 'standard') {
   const r = random(seed ^ Math.imul(depth, 0x6a0b425));
   const grid = Array(WIDTH * HEIGHT).fill(0);
   const rooms = [];
@@ -172,8 +172,99 @@ export function createFloor(seed, depth) {
     }
   }
   if (depth===DEPTH) enemy(point(rooms[8]), FOES.length-1);
+  if (difficulty==='hard' && depth>1) {
+    if (depth%2===0 && depth%4!==0) floor.loot.shift();
+    if (depth%3!==1) floor.chests[0].contents=floor.chests[0].contents.slice(0,2);
+  }
   return floor;
 }
+
+const coordinates = (index) => ({ x:index%WIDTH, z:Math.floor(index/WIDTH) });
+const neighbors = (index) => [index+1,index-1,index+WIDTH,index-WIDTH];
+
+export function addRelicShrine(floor) {
+  if(floor.shrine || ![2,4,6].includes(floor.depth)) return;
+  const {x,z}=floor.start, room=floor.rooms[0];
+  const taken=new Set([floor.start,floor.end,floor.altar,...floor.loot,...floor.enemies,...floor.chests,...floor.traps]
+    .map(v=>tile(v.x,v.z)));
+  const candidates=[[2,0],[0,2],[-2,0],[0,-2],[1,1],[-1,-1]].map(([dx,dz])=>({x:x+dx,z:z+dz}));
+  for(let sz=room.z;sz<room.z+room.h;sz++)for(let sx=room.x;sx<room.x+room.w;sx++) candidates.push({x:sx,z:sz});
+  const spot=candidates.find(p=>p.x>=room.x && p.x<room.x+room.w && p.z>=room.z && p.z<room.z+room.h &&
+    !taken.has(tile(p.x,p.z)) && clearAt(floor,p.x,p.z));
+  if(spot) floor.shrine={...spot,claimed:false};
+}
+
+function findShortcut(floor, distances, rng) {
+  const {grid}=floor;
+  let shortcut=[], best=0;
+  for(let z=2;z<HEIGHT-2;z++)for(let x=2;x<WIDTH-2;x++){
+    const at=tile(x,z);
+    if(!grid[at]) continue;
+    let field;
+    for(const step of [1,WIDTH]){
+      const gap=[];
+      for(let n=1;n<=8;n++){
+        if(step===1 && x+n>=WIDTH-1 || step===WIDTH && z+n>=HEIGHT-1) break;
+        const index=at+n*step;
+        if(!grid[index]) {gap.push(index);continue;}
+        if(gap.length>=2){
+          field ??= distanceField(floor,x,z);
+          const saving=field[index]-n;
+          const progress=Math.abs(distances[index]-distances[at])-n;
+          const score=saving+Math.max(0,progress)*.55+rng()*2;
+          if(saving>=8 && score>best) {shortcut=gap;best=score;}
+        }
+        break;
+      }
+    }
+  }
+  return shortcut;
+}
+
+export function changeEscapeRoutes(floor, seed, player) {
+  if(floor.escape) return floor.escape;
+  const {grid,start,end,rooms}=floor;
+  const rng=random(seed^Math.imul(floor.depth,0x74afe5));
+  const distances=distanceField(floor,start.x,start.z);
+  const shortest=[];
+  for(let at=tile(end.x,end.z);distances[at]>0;){
+    const next=neighbors(at).find(i=>distances[i]===distances[at]-1);
+    shortest.push([at,Math.abs(next-at)]);
+    at=next;
+  }
+  const shortcut=findShortcut(floor,distances,rng);
+  for(const i of shortcut) grid[i]=1;
+
+  const protectedCells=new Set();
+  const occupiers=[player,start,end,floor.altar,floor.shrine,...floor.loot,...floor.chests,...floor.traps,...floor.enemies];
+  for(const p of occupiers){
+    if(!p || p.taken || p.hp<=0) continue;
+    for(const [dx,dz] of [[-.25,-.25],[-.25,.25],[.25,-.25],[.25,.25]])
+      protectedCells.add(tile(p.x+dx,p.z+dz));
+  }
+  const isAllowed=(i)=>{
+    if(!grid[i] || shortcut.includes(i) || protectedCells.has(i)) return false;
+    const {x,z}=coordinates(i);
+    return !rooms.some(r=>x>=r.x && x<r.x+r.w && z>=r.z && z<r.z+r.h);
+  };
+  let sealed=[];
+  const first=Math.floor(shortest.length*.22), limit=Math.ceil(shortest.length*.8);
+  for(const [center,direction] of shortest.slice(first,limit)){
+    if(!isAllowed(center)) continue;
+    const across=direction===1?WIDTH:1;
+    const sides=[center-across,center+across].filter(isAllowed);
+    if(sides.length>1) continue;
+    const gate=[center,...sides];
+    for(const i of gate) grid[i]=0;
+    const test=distanceField(floor,start.x,start.z);
+    if(test[tile(end.x,end.z)]>=0 && grid.every((open,i)=>!open || test[i]>=0)){
+      sealed=gate;break;
+    }
+    for(const i of gate) grid[i]=1;
+  }
+  return floor.escape={shortcut,sealed,patrols:0,nextPatrol:null};
+}
+
 export function clearAt(floor,x,z,radius=.22) {
   const x0 = Math.round(x-radius), x1 = Math.round(x+radius);
   const z0 = Math.round(z-radius), z1 = Math.round(z+radius);

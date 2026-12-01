@@ -45,6 +45,14 @@ export const WEAPON_SPECIALS = {
   spear: { name:'Pike Rush', description:'Drive forward behind the pike and push foes out of its path.',
     shape:'line', tint:'#b3dcee', range:3.15, width:.56, power:1.39, charge:.38, cooldown:3.5, wind:.095, lunge:.84, knockback:.86 }
 };
+export const RELICS = {
+  cinder: {name:'Cinder Wake', glyph:'ember', tint:'#ed9463', description:'Ember Sweep leaves a burning arc for three seconds.'},
+  secondCut: {name:'Second Cut', glyph:'swords', tint:'#dba9ee', description:'Returning Disc splits into two weaker discs on its way back.'},
+  lastInch: {name:'Last Inch', glyph:'dodge', tint:'#9ddbc4', description:'Dash through an enemy hit to make your next weapon attack 45% stronger for four seconds.'},
+  waystone: {name:'Waystone', glyph:'compass', tint:'#a9d6ee', description:'Your map marks stairs, supply altars, and opened shortcuts as soon as you enter a floor.'},
+  salt: {name:'Bitter Salt', glyph:'shield', tint:'#d5ccc0', description:'The first trap you trigger on each floor breaks harmlessly.'},
+  tithe: {name:'Grave Tithe', glyph:'food', tint:'#d6ba81', description:'Restore seven satiety for every four enemies you defeat after taking this relic.'}
+};
 add('armor', [
   ['leather', 'Wayfarer Hide', 'Light protection that leaves movement unhindered.', 'leather', { guard: 1, weight: 0 }],
   ['ringmail', 'Loopcoat', 'Leather threaded with metal rings.', 'ringmail', { guard: 2, weight: .025 }],

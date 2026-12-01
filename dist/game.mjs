@@ -1,11 +1,10 @@
-import { ITEMS, ITEM_LIST, WEAPON_SPECIALS, MYSTERY, APPEARANCES, SINGULAR, FOES, DEPTH, PALETTE } from './catalog.mjs';
-import { WIDTH, HEIGHT, clamp, dist, tile, random, createRun, createFloor, addItem, bagItem, removeItem, spendItem, lootRoll, spawnFoe, clearAt, visible, distanceField, reveal } from './world.mjs';
+import { ITEMS, ITEM_LIST, RELICS, WEAPON_SPECIALS, MYSTERY, APPEARANCES, SINGULAR, FOES, DEPTH, PALETTE } from './catalog.mjs';
+import { WIDTH, HEIGHT, clamp, dist, tile, random, createRun, createFloor, addRelicShrine, changeEscapeRoutes, addItem, bagItem, removeItem, spendItem, lootRoll, spawnFoe, clearAt, visible, distanceField, reveal } from './world.mjs';
 
 const EMPTY_WEAPON = { name:'Bare hands', power:4, rate:.38, range:1.28 };
 const EMPTY_ARMOR = { name:'Unarmored', guard:0, weight:0 };
 const COMPASS = [[1,0],[-1,0],[0,1],[0,-1]];
 const DASH_DURATION = .17;
-const DASH_RECHARGE = 1.3;
 const ATTACK_BUFFER = .17;
 export const SWORD_MOVES = {
   cut:    { angle:1.04, reach:1.64, wind:.082, duration:.28, power:.83, direction: 1, tint:'#f1c282' },
@@ -16,13 +15,16 @@ export const SWORD_MOVES = {
 const COMBO = ['cut','return','cleave'];
 export const isSword = (id) => id === 'sword' || id === 'greatblade';
 export const MODES = {
-  story: { name:'Easy', description:'Extra healing. Foes hit less.', harm:.68, food:.73, power:1.18, recovery:1.14, awareness:.9 },
-  standard: { name:'Medium', description:'Standard supplies and damage.', harm:1, food:1, power:1, recovery:1, awareness:1 },
-  hard: { name:'Hard', description:'Scarce healing. Foes attack more often.', harm:1.32, food:1.23, power:1, recovery:.86, awareness:1.16 }
+  story: { name:'Easy', description:'Extra healing. Foes hit less.',
+    harm:.68, food:.73, power:1.18, recovery:1.14, awareness:.9, dash:1.3, rest:.42, levelHeal:18, drop:.39, patrol:0, pursuit:0 },
+  standard: { name:'Medium', description:'Food runs out faster. Wounds heal slowly.',
+    harm:1.12, food:1.42, power:1, recovery:.95, awareness:1.03, dash:1.43, rest:.21, levelHeal:10, drop:.32, patrol:64, pursuit:1 },
+  hard: { name:'Hard', description:'Scarce supplies. Pursuers punish delay.',
+    harm:1.48, food:1.86, power:1, recovery:.83, awareness:1.17, dash:1.62, rest:.085, levelHeal:6, drop:.23, patrol:42, pursuit:2 }
 };
 const EFFECTS = {
   muddle:'Confused', visions:'Hallucinating', poison:'Poisoned', truesight:'True sight',
-  haste:'Hastened', blind:'Blinded', float:'Levitating', sleep:'Asleep', lamp:'Bright light'
+  haste:'Hastened', blind:'Blinded', float:'Levitating', sleep:'Asleep', lamp:'Bright light', lastInch:'Last Inch ready'
 };
 const ID_GROUPS = { idPotion:['potion'], idScroll:['scroll'], idWeapon:['weapon'], idArmor:['armor'], idRelic:['ring','wand'] };
 const TRAPS = ['Spike plate','Venom dart','Cinder vent','Alarm bell'];
@@ -54,12 +56,15 @@ export class Expedition {
   }
   resume(run) {
     this.run = run;
+    run.relics ??= [];
+    run.titheKills ??= 0;
     this.prepareFloor(null);
     this.log('You take up your lantern again.');
   }
   resetTransient() {
     this.phase = 'playing';
     this.shots = [];
+    this.cinders = [];
     this.nextShot = 1;
     this.dodge = { charges:2, refill:0, remaining:0, x:0,z:0, echo:0, struck:false };
     this.hurtUntil = 0;
@@ -77,21 +82,53 @@ export class Expedition {
   }
   prepareFloor(entrance) {
     const r = this.run;
-    r.floors[r.depth] ??= createFloor(r.seed, r.depth);
+    r.floors[r.depth] ??= createFloor(r.seed, r.depth, r.difficulty);
     if (entrance) Object.assign(this.p, this.floor[entrance]);
     this.resetTransient();
     this.rng = random(r.seed ^ (r.depth * 0x1837ba) ^ Math.floor(r.clock * 500));
-    if (r.lantern && r.depth < DEPTH && !this.floor.returned) {
-      this.floor.returned = true;
-      for (const room of [this.floor.rooms[3],this.floor.rooms[5]]) {
-        const kind = r.depth > 3 ? 7 : 4;
-        const f = spawnFoe(kind,{x:room.cx,z:room.cz},r.depth,this.floor.nextId++);
-        f.alert = true;
-        this.floor.enemies.push(f);
+    const floor=this.floor;
+    addRelicShrine(floor);
+    if (r.lantern && r.depth < DEPTH) {
+      const changed=!floor.escape;
+      changeEscapeRoutes(floor,r.seed,this.p);
+      if (!floor.returned) {
+        floor.returned=true;
+        const rooms=[floor.rooms[3],floor.rooms[5],floor.rooms[1]]
+          .filter(room=>Math.hypot(room.cx-this.p.x,room.cz-this.p.z)>6);
+        this.spawnPursuers(rooms.slice(0,r.difficulty==='hard'?3:2));
       }
+      if (this.mode.patrol && floor.escape.nextPatrol===null) floor.escape.nextPatrol=r.clock+this.mode.patrol;
+      if(changed && floor.escape.shortcut.length) this.log(floor.escape.sealed.length?
+        'A gate seals the old route. New passages appear green when found.':
+        'Stone gives way. New passages appear green when found.','warn');
     }
     reveal(this.floor,this.p.x,this.p.z,this.viewRange());
     this.emit('floor', this.floor);
+  }
+  spawnPursuers(rooms) {
+    const f=this.floor;
+    for(const room of rooms){
+      const foe=spawnFoe(f.depth>3?7:4,{x:room.cx,z:room.cz},f.depth,f.nextId++);
+      foe.alert=true;
+      foe.pursuer=true;
+      foe.cooldown=this.run.clock+.6;
+      f.enemies.push(foe);
+    }
+  }
+  updatePursuit() {
+    const f=this.floor, escape=f.escape;
+    if(!escape || !this.mode.patrol || escape.patrols>=this.mode.pursuit || this.run.clock<escape.nextPatrol) return;
+    const p=this.p, route=distanceField(f,p.x,p.z);
+    const room=f.rooms.filter(r=>Math.hypot(r.cx-p.x,r.cz-p.z)>8 &&
+      !visible(f,p.x,p.z,r.cx,r.cz) &&
+      !f.enemies.some(e=>e.hp>0 && Math.hypot(e.x-r.cx,e.z-r.cz)<1.8))
+      .sort((a,b)=>route[tile(a.cx,a.cz)]-route[tile(b.cx,b.cz)])[0];
+    if(!room) {escape.nextPatrol=this.run.clock+5;return;}
+    this.spawnPursuers([room]);
+    escape.patrols++;
+    escape.nextPatrol=this.run.clock+this.mode.patrol;
+    this.log('A pursuer found your trail. Keep moving.','warn');
+    this.sound('trap');
   }
   log(text, kind = 'plain') {
     this.run.log.unshift({text,kind});
@@ -104,7 +141,11 @@ export class Expedition {
   buff(who, effect, seconds) {
     who.fx[effect] = Math.max(who.fx[effect] ?? 0, this.run.clock+seconds);
   }
-  activeEffects() { return Object.entries(EFFECTS).filter(([id])=>this.status(this.p,id)).map(([,label])=>label); }
+  activeEffects() {
+    const labels=Object.entries(EFFECTS).filter(([id])=>this.status(this.p,id)).map(([,label])=>label);
+    if(this.p.food<=20) labels.unshift(this.p.food<=0?'Starving':'Hungry');
+    return labels;
+  }
   gear(slot) { return bagItem(this.run,this.run.equipment[slot]); }
   passive(name) { return ITEMS[this.gear('ring')?.id]?.passive === name; }
   viewRange() {
@@ -112,11 +153,31 @@ export class Expedition {
   }
   seer() { return this.passive('vision') || this.status(this.p,'truesight'); }
   hasSword() { return isSword(this.gear('weapon')?.id); }
+  hasRelic(id) { return this.run.relics.includes(id); }
+  relicOffers() {
+    const f=this.floor;
+    if(!f.shrine || f.shrine.claimed || this.run.lantern) return [];
+    const rng=random(this.run.seed^Math.imul(f.depth,0x62d99b));
+    const pool=Object.keys(RELICS).filter(id=>!this.hasRelic(id));
+    const offers=[];
+    while(offers.length<3 && pool.length) offers.push(pool.splice(Math.floor(rng()*pool.length),1)[0]);
+    return offers;
+  }
+  claimRelic(id) {
+    if(this.phase!=='playing' || this.near()?.kind!=='shrine' || !this.relicOffers().includes(id)) return false;
+    this.floor.shrine.claimed=true;
+    this.run.relics.push(id);
+    this.log('Relic bound: '+RELICS[id].name+'.','gold');
+    this.visual('burst',this.p.x,this.p.z,RELICS[id].tint);
+    this.sound('level');
+    this.emit('save');
+    return true;
+  }
   weaponSpecial() { return WEAPON_SPECIALS[this.gear('weapon')?.id]; }
   specialAmmo(spec) { return spec.ammo ? this.run.bag.find(i=>i.id===spec.ammo) : null; }
   dodgeCharge() {
     const { charges, refill } = this.dodge;
-    return charges === 2 ? 1 : clamp(1-refill/DASH_RECHARGE,0,1);
+    return charges === 2 ? 1 : clamp(1-refill/this.mode.dash,0,1);
   }
   specialCharge() {
     const charge = this.combat.charge;
@@ -158,7 +219,7 @@ export class Expedition {
       this.dodge.refill-=dt;
       if (this.dodge.refill<=0) {
         this.dodge.charges++;
-        this.dodge.refill=this.dodge.charges<2 ? DASH_RECHARGE+this.dodge.refill : 0;
+        this.dodge.refill=this.dodge.charges<2 ? this.mode.dash+this.dodge.refill : 0;
       }
     }
     this.dodge.remaining = Math.max(0,this.dodge.remaining-dt);
@@ -212,6 +273,7 @@ export class Expedition {
     }
     this.updateShots(dt);
     if (this.phase!=='playing') return;
+    this.updateCinders();
     this.mapTimer-=dt;
     if (this.mapTimer<=0) {
       reveal(floor,p.x,p.z,this.viewRange());
@@ -224,16 +286,18 @@ export class Expedition {
       this.tickAt=r.clock+1;
       this.metabolism();
       if (this.phase!=='playing') return;
+      this.updatePursuit();
     }
     if (r.clock>=this.saveAt) { this.saveAt=r.clock+6; this.emit('save'); }
   }
   startDash(x,z) {
     const d=this.dodge,c=this.combat,p=this.p;
-    if (d.charges===2) d.refill=DASH_RECHARGE;
+    if (d.charges===2) d.refill=this.mode.dash;
     d.charges--;
     d.remaining=DASH_DURATION;
     d.echo=0;
     d.struck=false;
+    d.perfect=false;
     d.x=x || z ? x : Math.sin(p.angle);
     d.z=x || z ? z : Math.cos(p.angle);
     p.angle=Math.atan2(d.x,d.z);
@@ -369,7 +433,14 @@ export class Expedition {
       if (def.consumable) spendItem(this.run,weapon);
       return;
     }
-    if (spec.shape==='arc') this.visual('blade',p.x,p.z,spec.tint,{...effects,halfAngle:spec.half,direction:-1,move:'special'});
+    if (spec.shape==='arc') {
+      this.visual('blade',p.x,p.z,spec.tint,{...effects,halfAngle:spec.half,direction:-1,move:'special'});
+      if (weapon.id==='sword' && this.hasRelic('cinder')) {
+        this.cinders.push({x:p.x,z:p.z,dx,dz,threshold:Math.cos(spec.half),range,
+          end:this.run.clock+3,next:this.run.clock+.28,power:Math.max(2,power*.22)});
+        this.visual('cinder',p.x,p.z,RELICS.cinder.tint,{...effects,halfAngle:spec.half,direction:-1});
+      }
+    }
     if (spec.shape==='ring') this.visual('shockwave',p.x,p.z,spec.tint,effects);
     if (spec.shape==='line') this.visual('rift',p.x,p.z,spec.tint,{...effects,width:spec.width});
     this.sound(spec.shape==='arc'?'sweep':spec.shape==='ring'?'heavyHit':'cleave');
@@ -394,6 +465,19 @@ export class Expedition {
     }
     if(targets.length) this.combat.hitStop=charged ? .052 : .02;
   }
+  updateCinders() {
+    const now=this.run.clock, f=this.floor;
+    this.cinders=this.cinders.filter(zone=>zone.end>now);
+    for(const zone of this.cinders) {
+      if (now<zone.next) continue;
+      zone.next+=.55;
+      for(const e of f.enemies) {
+        const dx=e.x-zone.x, dz=e.z-zone.z, gap=Math.hypot(dx,dz);
+        if(e.hp>0 && gap<zone.range && (gap<.56 || dx*zone.dx+dz*zone.dz>=gap*zone.threshold) &&
+          visible(f,zone.x,zone.z,e.x,e.z)) this.damageFoe(e,zone.power,{dot:true});
+      }
+    }
+  }
   move(who, dx,dz,radius, isPlayer=false) {
     const can=(x,z)=>{
       if (!clearAt(this.floor,x,z,radius)) return false;
@@ -412,12 +496,17 @@ export class Expedition {
   }
   metabolism() {
     const r=this.run,p=this.p;
-    const rate=(this.passive('hunger') ? .48 : this.passive('regen') ? 1.18 : 1) * this.mode.food;
+    const ring=this.gear('ring');
+    const magic=ring && ITEMS[ring.id].passive && r.difficulty!=='story';
+    const ringRate=this.passive('hunger') ? .48 : this.passive('regen') || magic ? 1.18 : 1;
+    const rate=ringRate*this.mode.food*(r.lantern && r.difficulty!=='story'?1.24:1);
     p.food=Math.max(0,p.food-.245*rate);
+    if(p.food<=20 && !p.hungerWarn) {p.hungerWarn=true;this.log('Your strength is fading. Eat something.','warn');}
+    if(p.food>20) p.hungerWarn=false;
     if (p.food<=0) { this.damagePlayer(2,'starvation',true); return; }
     if (this.status(p,'poison')) this.damagePlayer(2,'poison',true);
     if (p.hp>0 && p.food>16 && (this.passive('regen') || r.clock - (p.lastHit ?? -100)>8)) {
-      p.hp=Math.min(p.maxHp,p.hp+(this.passive('regen') ? .94 : .42));
+      p.hp=Math.min(p.maxHp,p.hp+(this.passive('regen') ? .94 : this.mode.rest));
     }
     if (this.passive('blink') && r.clock>this.blinkAt) {
       this.blinkAt=r.clock+30+this.rng()*30; this.blink();
@@ -432,7 +521,8 @@ export class Expedition {
     }
     if (spec.id==='light') {
       r.lantern=true; this.log('Vaultlight recovered. Return to the surface!', 'gold');
-      this.visual('burst',this.p.x,this.p.z,'#7be5d3'); this.sound('level'); this.emit('save');
+      this.log('The climb has changed. Check your map for new routes.','warn');
+      this.visual('burst',this.p.x,this.p.z,'#7be5d3'); this.sound('level');
       return true;
     }
     const previous = r.bag.find(i=>i.id===spec.id);
@@ -450,7 +540,10 @@ export class Expedition {
     const p=this.p;
     for (const spec of this.floor.loot) {
       if (spec.taken || (spec.delayUntil ?? 0)>this.run.clock || dist(spec,p)>.64) continue;
-      if (this.receive(spec)) spec.taken=true;
+      if (this.receive(spec)) {
+        spec.taken=true;
+        if(spec.id==='light') this.emit('save');
+      }
       else if (this.run.clock>(this.packWarn??0)) { this.packWarn=this.run.clock+5; this.log('Your pack is full.', 'warn'); }
     }
   }
@@ -458,6 +551,7 @@ export class Expedition {
     if (!this.floor || !this.p) return null;
     const f=this.floor, r=this.run,p=this.p;
     const targets=f.chests.filter(c=>!c.open).map(c=>({kind:'chest',point:c,label:'Open chest'}));
+    if(f.shrine && !f.shrine.claimed && !r.lantern) targets.push({kind:'shrine',point:f.shrine,label:'Choose a relic'});
     targets.push({kind:'up',point:f.start,label:r.depth>1?'Climb stairs':'Leave with the Vaultlight'});
     if (r.depth<DEPTH) targets.push({kind:'down',point:f.end,label:'Descend to floor '+(r.depth+1)});
     if (f.altar.used<3) {
@@ -471,6 +565,7 @@ export class Expedition {
     if (this.phase!=='playing' || this.status(this.p,'sleep')) return;
     const t=this.near(),r=this.run;
     if (!t) return;
+    if (t.kind==='shrine') {this.emit('relic',this.relicOffers());return;}
     if (t.kind==='chest') {
       t.point.open=true;
       const offsets=[[.43,0],[-.42,0],[0,.43]];
@@ -502,6 +597,13 @@ export class Expedition {
     for(const t of f.traps) {
       if (t.spent || dist(p,t)>.43) continue;
       t.spent=t.revealed=true;
+      if (this.hasRelic('salt') && !f.saltUsed) {
+        f.saltUsed=true;
+        this.log('Bitter Salt shattered the '+TRAPS[t.kind].toLowerCase()+'.','gold');
+        this.sound('magic');
+        this.visual('burst',t.x,t.z,RELICS.salt.tint);
+        continue;
+      }
       this.log(TRAPS[t.kind]+' triggered!', 'warn');
       this.visual('burst',t.x,t.z,'#e5664b'); this.sound('trap');
       if (t.kind===3) { for(const e of f.enemies) e.alert=true; continue; }
@@ -525,7 +627,9 @@ export class Expedition {
     const p=this.p;
     const bonus=adjustment+(weapon?.bonus ?? 0)+p.strength-p.weak+
       (this.passive('strength')?3:0)+(this.passive('damage')?4:0);
-    return Math.max(2,(def.power+bonus)*this.mode.power);
+    const primed=this.status(p,'lastInch');
+    if(primed) p.fx.lastInch=0;
+    return Math.max(2,(def.power+bonus)*this.mode.power*(primed?1.45:1));
   }
   attack(aim) {
     const r=this.run,p=this.p;
@@ -605,11 +709,23 @@ export class Expedition {
         }
       }
       if (s.range<=.01) {
-        if (s.returning && !s.home) {s.home=true;s.range=8;s.hits=[];}
+        if (s.returning && !s.home) this.returnDisc(s);
         else s.dead=true;
       }
     }
     this.shots=this.shots.filter(s=>!s.dead);
+  }
+  returnDisc(s) {
+    s.home=true;
+    s.range=8;
+    s.hits=[];
+    if (s.kind!=='returning' || !this.hasRelic('secondCut')) return;
+    const offset=.63, dx=Math.cos(s.angle)*offset, dz=-Math.sin(s.angle)*offset;
+    const positions=[{x:s.x+dx,z:s.z+dz},{x:s.x-dx,z:s.z-dz}].filter(p=>clearAt(this.floor,p.x,p.z,.03));
+    if(positions.length!==2) return;
+    s.dead=true;
+    for(const p of positions) this.shots.push({...s,...p,id:this.nextShot++,dead:false,power:s.power*.6,hits:[]});
+    this.visual('burst',s.x,s.z,RELICS.secondCut.tint);
   }
   damageFoe(e, amount, impact=null) {
     if (e.hp<=0) return;
@@ -626,16 +742,20 @@ export class Expedition {
       return;
     }
     r.kills++; this.addXP(d.xp);
+    if (this.hasRelic('tithe') && ++r.titheKills%4===0) {
+      p.food=Math.min(100,p.food+7);
+      this.log('Grave Tithe restores seven satiety.','gold');
+    }
     this.log(d.name+' fell.', d.boss?'gold':'plain');
     if (d.boss) this.addLoot({id:'light'},e.x,e.z);
-    else if (this.rng()<.39) this.addLoot(lootRoll(this.rng,r.depth),e.x,e.z);
+    else if (!e.pursuer && this.rng()<this.mode.drop) this.addLoot(lootRoll(this.rng,r.depth),e.x,e.z);
   }
   addXP(xp) {
     const r=this.run,p=this.p;
     r.xp+=xp;
     while (r.xp>=this.nextLevel()) {
       r.xp-=this.nextLevel();
-      r.level++; p.maxHp+=7; p.hp=Math.min(p.maxHp,p.hp+18); p.strength+=1;
+      r.level++; p.maxHp+=7; p.hp=Math.min(p.maxHp,p.hp+this.mode.levelHeal); p.strength+=1;
       this.log('You reached level '+r.level+'.','gold');
       this.sound('level'); this.visual('burst',p.x,p.z,'#e8c487');
     }
@@ -643,7 +763,17 @@ export class Expedition {
   nextLevel() { return Math.round(28 + (this.run.level-1)*17 + (this.run.level-1)**1.3*2); }
   damagePlayer(raw,cause,bypass=false,trait=null) {
     const p=this.p,r=this.run;
-    if (this.phase!=='playing' || !bypass && (this.dodge.remaining || r.clock<this.hurtUntil)) return false;
+    if (this.phase!=='playing') return false;
+    if (!bypass && this.dodge.remaining) {
+      if (this.hasRelic('lastInch') && !this.dodge.perfect) {
+        this.dodge.perfect=true;
+        this.buff(p,'lastInch',4);
+        this.visual('burst',p.x,p.z,RELICS.lastInch.tint);
+        this.sound('chargeReady');
+      }
+      return false;
+    }
+    if (!bypass && this.run.clock<this.hurtUntil) return false;
     const armor=this.gear('armor');
     const guard=(ITEMS[armor?.id] ?? EMPTY_ARMOR).guard+(armor?.bonus ?? 0)+(this.passive('guard') ? 2 : 0);
     const damage=Math.max(1,Math.round(raw*this.mode.harm-(bypass ? 0 : guard)));
