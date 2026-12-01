@@ -4,6 +4,8 @@ An original, single-player real-time 3D roguelike. Explore eight floors, defeat 
 
 ## Play and publish
 
+[Play Vaultlight on GitHub Pages](https://xander444.github.io/Vaultlight/).
+
 Choose **Easy**, **Medium**, or **Hard** when starting an expedition. Easy gives extra healing and lowers enemy damage. Medium raises hunger and slows recovery. Hard also starts with less food, reduces drops and recovery from leveling, and makes foes attack more often. Runs open fullscreen where the browser allows it. The fullscreen button can switch between native fullscreen and a play screen that fills the tab.
 
 Vaultlight runs in a modern browser with WebGL 2 and hardware acceleration. To play from this checkout, run `python3 -m http.server 8080 --directory dist` in the repository root and open `http://localhost:8080`. Progress stays in the browser.
