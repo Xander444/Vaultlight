@@ -1,0 +1,163 @@
+export const CATEGORIES = {
+  weapon: 'Weapons', armor: 'Armor', potion: 'Draughts', scroll: 'Sigils',
+  ring: 'Rings', wand: 'Relic rods', food: 'Provisions', treasure: 'Treasures'
+};
+export const PALETTE = [
+  '#a948df', '#4fd3a0', '#e9684f', '#66adf1', '#dda543', '#e978ab', '#77c6db',
+  '#add464', '#ae76ee', '#e68a46', '#8c9ef0', '#ded589', '#8d929c', '#55b7b5',
+  '#ad684a', '#e2e1d5', '#b8d77d', '#cf76b8'
+];
+const items = Object.create(null);
+function add(type, rows) {
+  for (const [index, row] of rows.entries()) {
+    const [id, name, description, art, stats = {}] = row;
+    items[id] = { id, name, type, description, art, hue: (index * 53) % 360, tint: PALETTE[index % PALETTE.length], ...stats };
+  }
+}
+add('weapon', [
+  ['hammer', 'Bellwarden Mace', 'A reliable flanged weapon with good reach.', 'mace', { power: 9, rate: .51, range: 1.65 }],
+  ['sword', 'Watchman Blade', 'A quick iron blade with a three-hit combo, a dash strike, and a chargeable Ember Sweep.', 'sword', { power: 7, rate: .39, range: 1.67 }],
+  ['bow', 'Yew Recurve', 'Fires broadheads. Without ammunition you can still strike with its stave.', 'bow', { power: 10, rate: .59, range: 8, shot: true }],
+  ['arrow', 'Broadhead Bundle', 'Ammunition for the Yew Recurve. Can also be thrown in a pinch.', 'arrow', { power: 5, rate: .36, range: 4, stack: 8, shot: true, consumable: true, hue: 30 }],
+  ['knife', 'Grave Knife', 'A short blade that strikes very quickly.', 'knife', { power: 5, rate: .24, range: 1.35 }],
+  ['greatblade', 'Gatebreaker', 'A heavy two-handed sword with a slower combo and a longer dash strike.', 'greatblade', { power: 17, rate: .75, range: 2.13, arc: .22, min: 3 }],
+  ['dart', 'Barbed Needles', 'A stack of short-range throwing needles that slows its target.', 'dart', { power: 8, rate: .31, range: 5, stack: 7, shot: true, consumable: true, slow: true }],
+  ['disc', 'Razor Discs', 'Throwing discs that can cut through two foes.', 'disc', { power: 12, rate: .4, range: 6, stack: 5, shot: true, consumable: true, pierce: true }],
+  ['spear', 'Ash Pike', 'A long thrusting weapon that keeps opponents farther away.', 'spear', { power: 10, rate: .54, range: 2.65, arc: .75 }]
+]);
+export const WEAPON_SPECIALS = {
+  hammer: { name:'Bell Toll', description:'Strike the floor to knock back and stagger enemies all around you.',
+    shape:'ring', tint:'#edb06d', range:2.2, power:1.32, charge:.32, cooldown:4, wind:.11, stagger:.42 },
+  sword: { name:'Ember Sweep', description:'Slash in a wide arc. A full charge staggers lighter foes.',
+    shape:'arc', tint:'#ffc56c', range:2.54, power:1.74, half:1.8, charge:.48, cooldown:3.6, wind:.105, stagger:.31 },
+  bow: { name:'Split Volley', description:'Loose three arrows in a fan using one broadhead.',
+    shape:'shot', tint:'#a9dca9', shot:'arrow', spread:[-.27,0,.27], range:8.5, power:.96, charge:.4, cooldown:3.1, wind:.075, ammo:'arrow' },
+  arrow: { name:'Pinning Shot', description:'Throw a broadhead through up to three foes and slow each one.',
+    shape:'shot', tint:'#86d2ef', shot:'pin', pierce:3, range:6.5, power:1.66, charge:.27, cooldown:3.1, wind:.07, slow:4.2 },
+  knife: { name:'Slip Cut', description:'Lunge and stab the first foe you reach. Attacks from behind deal extra damage.',
+    shape:'line', tint:'#9de4d0', range:1.78, width:.55, power:1.7, charge:.24, cooldown:2.7, wind:.07, lunge:1.14, backstab:1.6, single:true },
+  greatblade: { name:'Gravesplitter', description:'Slam the blade down to send a stagger through a long strip of the floor.',
+    shape:'line', tint:'#fa945f', range:3.95, width:.88, power:1.5, charge:.63, cooldown:4.7, wind:.18, stagger:.5 },
+  dart: { name:'Venom Fan', description:'Scatter five poisoned needles. Enemies they hit take damage over time.',
+    shape:'shot', tint:'#b0e06e', shot:'venom', spread:[-.42,-.21,0,.21,.42], range:5.8, power:.76, charge:.31, cooldown:3.55, wind:.08, poison:3.7 },
+  disc: { name:'Returning Disc', description:'Throw a disc that flies back to you, cutting enemies on both passes.',
+    shape:'shot', tint:'#dbacf9', shot:'returning', returning:true, range:5.4, power:1.18, charge:.34, cooldown:3.8, wind:.08 },
+  spear: { name:'Pike Rush', description:'Drive forward behind the pike and push foes out of its path.',
+    shape:'line', tint:'#b3dcee', range:3.15, width:.56, power:1.39, charge:.38, cooldown:3.5, wind:.095, lunge:.84, knockback:.86 }
+};
+add('armor', [
+  ['leather', 'Wayfarer Hide', 'Light protection that leaves movement unhindered.', 'leather', { guard: 1, weight: 0 }],
+  ['ringmail', 'Loopcoat', 'Leather threaded with metal rings.', 'ringmail', { guard: 2, weight: .025 }],
+  ['studded', 'Rivet Hide', 'Reinforced hide with very little drag.', 'studded', { guard: 2, weight: .012 }],
+  ['scale', 'Tarnished Scale', 'Overlapping scales deflect glancing strikes.', 'scale', { guard: 3, weight: .05 }],
+  ['chain', 'Crypt Chain', 'Dense interlinked mail for close fighting.', 'mail', { guard: 4, weight: .075, min: 2 }],
+  ['splint', 'Palestripe Harness', 'Long splints make heavy blows easier to weather.', 'splint', { guard: 5, weight: .105, min: 3 }],
+  ['banded', 'Vault Banded Coat', 'Banded steel with lighter joints.', 'banded', { guard: 5, weight: .087, min: 4 }],
+  ['plate', 'Iron Regent Plate', 'The strongest armor. Its weight slows footwork.', 'plate', { guard: 6, weight: .13, min: 5 }]
+]);
+add('potion', [
+  ['muddle', 'Tangle Draught', 'Reverses your movement for six seconds.'],
+  ['visions', 'Glassdream', 'Fractures your vision for twelve seconds.'],
+  ['poison', 'Black Bile', 'Weakens you and deals poison damage over time.'],
+  ['might', 'Furnace Blood', 'Increases your strength for the rest of the expedition.'],
+  ['truesight', 'Veilbreaker Tonic', 'Exposes elusive enemies and hidden traps on this floor.'],
+  ['heal', 'Rose Remedy', 'Restores 25 vitality and clears blindness.'],
+  ['senseFoes', 'Pulse of Quarry', 'Marks living foes on the map for this floor.'],
+  ['senseLoot', 'Glimmerwater', 'Marks loot and unopened chests on the map.'],
+  ['rank', 'Dawn Vintage', 'Immediately advances your level.'],
+  ['greaterHeal', 'Sunroot Elixir', 'Restores 48 vitality and clears poison, blindness and confusion.'],
+  ['haste', 'Fleetglass', 'Increases movement and attack speed for eighteen seconds.'],
+  ['restore', 'Cinder Wash', 'Neutralizes poison and restores lost strength.'],
+  ['blind', 'Nightink', 'Shrinks your sight for ten seconds.'],
+  ['float', 'Nimbus Draught', 'Lets you cross floor traps safely for eighteen seconds.']
+]);
+add('scroll', [
+  ['bewilder', 'Sigil of False Footsteps', 'Confuses the foes around you.'],
+  ['map', 'Cartographer’s Seal', 'Reveals the floor plan and stairs.'],
+  ['hold', 'Seal of Still Iron', 'Roots enemies around you in place.'],
+  ['slumber', 'Lull of the Hollow', 'Leaves you helpless for four seconds.'],
+  ['forgeArmor', 'Mark of the Armorer', 'Raises the guard of equipped armor and lifts its curse.'],
+  ['idPotion', 'Key to the Vial', 'Identifies all carried draughts.'],
+  ['idScroll', 'Key to the Ink', 'Identifies all carried sigils.'],
+  ['idWeapon', 'Key to the Edge', 'Identifies the properties of all carried weapons.'],
+  ['idArmor', 'Key to the Shell', 'Identifies the properties of all carried armor.'],
+  ['idRelic', 'Key to the Hidden', 'Identifies carried rings and relic rods.'],
+  ['fear', 'Writ of Exile', 'Drives nearby enemies away for seven seconds.'],
+  ['senseFood', 'Forager’s Mark', 'Marks all provisions on this floor.'],
+  ['blink', 'Folded Road', 'Transports you to a random clear room.'],
+  ['forgeWeapon', 'Mark of the Bladesmith', 'Strengthens the equipped weapon and lifts its curse.'],
+  ['summon', 'Grave Invitation', 'Calls a hostile creature to a nearby tile.'],
+  ['cleanse', 'Writ of Release', 'Removes curses from every item in your pack.'],
+  ['alarm', 'Clamor Script', 'Rouses all foes on the floor.'],
+  ['sealArmor', 'Rustward Seal', 'Protects equipped armor from corrosion.']
+]);
+add('ring', [
+  ['guardRing', 'Bastion Band', 'Absorbs two points of damage from every hit.', null, { passive: 'guard' }],
+  ['mightRing', 'Kiln Loop', 'Adds three damage to each weapon strike.', null, { passive: 'strength' }],
+  ['sustainRing', 'Rootstone Ring', 'Prevents strength loss from poison and enemy attacks.', null, { passive: 'sustain' }],
+  ['searchRing', 'Wayfinder Coil', 'Reveals and marks traps across a wider area.', null, { passive: 'search' }],
+  ['visionRing', 'Ring of Clear Glass', 'Reveals enemies that can vanish.', null, { passive: 'vision' }],
+  ['plainRing', 'Gilder’s Ring', 'A beautifully made ring with no magical effect.', null],
+  ['alarmRing', 'Howling Band', 'Enemies sense you from much farther away.', null, { passive: 'alarm' }],
+  ['skillRing', 'Fencer’s Loop', 'Reduces the cooldown of every weapon attack.', null, { passive: 'dex' }],
+  ['hurtRing', 'Redtooth Band', 'Raises each weapon strike’s damage by four.', null, { passive: 'damage' }],
+  ['regenRing', 'Greenheart Ring', 'Slowly restores vitality when you are fed.', null, { passive: 'regen' }],
+  ['hungerRing', 'Winterbean Ring', 'Slows the rate at which your satiety drains.', null, { passive: 'hunger' }],
+  ['jumpRing', 'Fractured Orbit', 'Occasionally sends you to a different room.', null, { passive: 'blink' }],
+  ['quietRing', 'Mothshadow Ring', 'Reduces the distance from which foes detect you.', null, { passive: 'stealth' }],
+  ['rustRing', 'Saltproof Band', 'Prevents armor corrosion while equipped.', null, { passive: 'rust' }]
+]);
+add('wand', [
+  ['lamp', 'Rod of False Dawn', 'Expands lantern light and reveals the nearby floor.'],
+  ['vanish', 'Rod of Hollow Air', 'Makes its target invisible until it takes damage or the effect expires.'],
+  ['shock', 'Rod of Stormglass', 'A bolt of lightning that can strike three targets.'],
+  ['fire', 'Rod of Red Cinders', 'A burning bolt bursts for damage around its target.'],
+  ['ice', 'Rod of White Rime', 'A freezing bolt damages and slows its target.'],
+  ['change', 'Rod of Borrowed Faces', 'Transforms a lesser foe into another creature.'],
+  ['bolt', 'Rod of the Needle Star', 'Fires a fast, precise magical projectile.'],
+  ['speedFoe', 'Rod of Quick Iron', 'Speeds an enemy for ten seconds.'],
+  ['slowFoe', 'Rod of Heavy Hours', 'Greatly slows an enemy for ten seconds.'],
+  ['drain', 'Rod of the Siphon', 'Drains nearby foes at the cost of some of your own vitality.'],
+  ['dud', 'Rod of Old Driftwood', 'Its charged core is entirely inert.'],
+  ['send', 'Rod of the Far Gate', 'Sends a lesser foe to a distant room.'],
+  ['pull', 'Rod of the Near Gate', 'Pulls an enemy close to you.'],
+  ['nullify', 'Rod of Quiet Bells', 'Disables a foe’s special abilities and deals a little damage.']
+]);
+add('food', [
+  ['bread', 'Saltbread', 'Restores 40 satiety.', 'bread', { nutrition: 40 }],
+  ['fruit', 'Copper Pear', 'Restores 29 satiety and 5 vitality.', 'fruit', { nutrition: 29, hue: 50 }]
+]);
+add('treasure', [
+  ['coin', 'Ossuary Gold', 'Spend at supply altars or carry it out for a higher score.', 'coin'],
+  ['light', 'The Vaultlight', 'Recover this lantern and bring it all the way back to the surface.', 'lantern']
+]);
+
+export const ITEMS = Object.freeze(items);
+export const ITEM_LIST = Object.values(ITEMS);
+export const MYSTERY = new Set(['potion', 'scroll', 'ring', 'wand']);
+export const ART = { potion: 'vial', scroll: 'scroll', ring: 'ring', wand: 'wand' };
+export const APPEARANCES = {
+  potion: ['Violet','Jade','Crimson','Azure','Ochre','Rose','Pale blue','Lime','Lilac','Amber','Indigo','Ivory','Smoky','Teal'],
+  scroll: ['Crossed','Gilded','Threefold','Ash-marked','Frost','Coiled','Hooked','Silver','Twinned','Greenwax','Obsidian','Moonlit','Burnt','Redwax','Hollow','Broken','Sable','Threadbound'],
+  ring: ['Amethyst','Jade','Garnet','Sapphire','Topaz','Rose quartz','Aquamarine','Peridot','Spinel','Carnelian','Lapis','Pearl','Onyx','Turquoise'],
+  wand: ['Alder','Ivywood','Cherry','Rowan','Hawthorn','Plumwood','Ashwood','Birch','Purpleheart','Cedar','Blackthorn','Bone','Ebony','Willow']
+};
+export const SINGULAR = { potion: 'vial', scroll: 'sigil', ring: 'ring', wand: 'rod' };
+export const FOES = [
+  { id: 'mite', name: 'Carrion Mite', hp: 17, damage: 5, speed: 2.2, color: '#ae5239', xp: 7, reach: .87, wind: .33, size: .66 },
+  { id: 'husk', name: 'Bell Husk', hp: 22, damage: 7, speed: 1.66, color: '#a18d6b', xp: 10, reach: 1, wind: .45 },
+  { id: 'wisp', name: 'Censer Wisp', hp: 19, damage: 7, speed: 1.34, color: '#68b0bc', xp: 12, range: 6, wind: .65, size: .78 },
+  { id: 'leech', name: 'Marrow Leech', hp: 33, damage: 8, speed: 1.95, color: '#8eb158', xp: 14, reach: 1.1, wind: .42, trait: 'poison' },
+  { id: 'moth', name: 'Grave Moth', hp: 29, damage: 10, speed: 2.6, color: '#9c83c3', xp: 16, reach: .95, wind: .34, trait: 'veil', size: .86 },
+  { id: 'knight', name: 'Chapel Sentry', hp: 53, damage: 12, speed: 1.53, color: '#986c55', xp: 23, reach: 1.64, wind: .62, size: 1.18, trait: 'rust' },
+  { id: 'oracle', name: 'Cinder Oracle', hp: 39, damage: 11, speed: 1.47, color: '#c78340', xp: 24, range: 7, wind: .7 },
+  { id: 'shade', name: 'Shroud Stalker', hp: 43, damage: 13, speed: 2.73, color: '#7e88ca', xp: 24, reach: 1.33, wind: .37, trait: 'weak' },
+  { id: 'warden', name: 'The Hollow Warden', hp: 186, damage: 16, speed: 1.85, color: '#e2a75e', xp: 82, reach: 2.1, wind: .74, size: 1.65, boss: true }
+];
+export const THEMES = [
+  { name: 'The Ossuary', stone: '#665b52', floor: '#50504e', light: '#e7a655', haze: '#161711' },
+  { name: 'The Weeping Halls', stone: '#536260', floor: '#394748', light: '#86d0bd', haze: '#101c1d' },
+  { name: 'The Soot Archive', stone: '#624b48', floor: '#473c45', light: '#e28e68', haze: '#1b131a' },
+  { name: 'The Sepulcher', stone: '#63576d', floor: '#3f3d51', light: '#c2a5f4', haze: '#171522' }
+];
+export const DEPTH = 8;

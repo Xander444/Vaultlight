@@ -1,0 +1,214 @@
+import { ITEMS, ITEM_LIST, MYSTERY, APPEARANCES, FOES, DEPTH } from './catalog.mjs';
+
+export const WIDTH = 42;
+export const HEIGHT = 34;
+export const BAG_LIMIT = 24;
+export const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+export const dist = (a,b) => Math.hypot(a.x-b.x, a.z-b.z);
+export const tile = (x,z) => Math.round(z) * WIDTH + Math.round(x);
+
+export function random(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t ^= t + Math.imul(t ^ t >>> 7, 61 | t);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+const pick = (r, arr) => arr[Math.floor(r() * arr.length)];
+const between = (r, a, b) => a + Math.floor(r() * (b-a+1));
+const itemTypes = {
+  potion: ITEM_LIST.filter(x => x.type === 'potion'),
+  scroll: ITEM_LIST.filter(x => x.type === 'scroll'),
+  weapon: ITEM_LIST.filter(x => x.type === 'weapon'),
+  armor: ITEM_LIST.filter(x => x.type === 'armor'),
+  ring: ITEM_LIST.filter(x => x.type === 'ring'),
+  wand: ITEM_LIST.filter(x => x.type === 'wand')
+};
+export function createRun(seed, difficulty = 'standard') {
+  const r = random(seed ^ 0x253798db);
+  const appearance = {};
+  for (const type of MYSTERY) {
+    const order = APPEARANCES[type].map((_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = between(r, 0, i);
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    itemTypes[type].forEach((item, i) => { appearance[item.id] = order[i]; });
+  }
+  const run = {
+    seed, difficulty, depth: 1, deepest: 1, clock: 0, gold: 0, xp: 0, level: 1,
+    kills: 0, lantern: false, floors: {}, known: {heal:true}, appearance,
+    bag: [], quick: [null,null,null,null], equipment: {weapon: null, armor: null, ring: null}, nextUid: 1,
+    player: { x:0,z:0,hp:62,maxHp:62,food:92,strength:0,weak:0,fx:{},angle:0 },
+    log: [], stats: {found:0,spent:0}
+  };
+  const blade = addItem(run, 'sword', { safe: true });
+  const coat = addItem(run, 'leather', { safe: true });
+  run.equipment.weapon = blade.uid;
+  run.equipment.armor = coat.uid;
+  run.quick[0] = addItem(run, 'heal', {count: difficulty==='story' ? 3 : difficulty==='hard' ? 1 : 2, safe:true}).uid;
+  run.quick[1] = addItem(run, 'bread', {count: 2, safe:true}).uid;
+  return run;
+}
+export function addItem(run, id, options = {}) {
+  const def = ITEMS[id];
+  const count = options.count ?? def.stack ?? 1;
+  const stackable = ['potion','scroll','food'].includes(def.type) || def.consumable;
+  const older = stackable && run.bag.find(i => i.id === id);
+  if (older) { older.count += count; return older; }
+  if (run.bag.length >= BAG_LIMIT) return null;
+  const item = {
+    uid: run.nextUid++, id, count, bonus: options.bonus ?? 0,
+    charges: options.charges ?? (def.type === 'wand' ? 3 : 0),
+    cursed: Boolean(options.cursed), appraised: options.safe === true || options.appraised === true,
+    sealed: options.sealed === true
+  };
+  run.bag.push(item);
+  return item;
+}
+export function bagItem(run, uid) { return run.bag.find(i => i.uid === uid); }
+export function removeItem(run, item) {
+  run.bag = run.bag.filter(i => i.uid !== item.uid);
+  for (const slot of Object.keys(run.equipment)) if (run.equipment[slot] === item.uid) run.equipment[slot] = null;
+  run.quick = run.quick.map(id => id === item.uid ? null : id);
+}
+export function spendItem(run, item) { if (--item.count <= 0) removeItem(run, item); }
+export function lootRoll(r, depth) {
+  const roll = r();
+  if (roll < .17) return { id:'coin', count: between(r, 8, 21 + depth * 3) };
+  if (roll < .29) return { id: r() < .65 ? 'bread' : 'fruit' };
+  if (roll < .39) return { id: r() < .8 ? 'heal' : 'greaterHeal' };
+  const slot = roll < .56 ? 'potion' : roll < .7 ? 'scroll' : roll < .78 ? 'weapon' : roll < .86 ? 'armor' : roll < .93 ? 'ring' : 'wand';
+  const def = pick(r, itemTypes[slot].filter(i => (i.min ?? 1) <= depth));
+  const gear = ['weapon','armor','ring'].includes(slot) && !def.consumable;
+  const cursed = gear && r() < (depth === 1 ? .025 : .095);
+  return {
+    id: def.id, count: def.stack,
+    bonus: cursed ? -1 : gear && r() < .18 + depth * .025 ? between(r,1,depth > 3 ? 3 : 2) : 0,
+    cursed, charges: slot === 'wand' ? between(r, 2, 5) : undefined
+  };
+}
+export function spawnFoe(index, point, depth, id) {
+  const def = FOES[index];
+  return {
+    id, kind: index, x:point.x, z:point.z,
+    hp:Math.round(def.hp * (1 + (depth-1) * .056)),
+    maxHp:Math.round(def.hp * (1 + (depth-1) * .056)),
+    angle:0, fx:{}, alert:false, cooldown: .7, wind:0, route: null, hitUntil:0
+  };
+}
+export function createFloor(seed, depth) {
+  const r = random(seed ^ Math.imul(depth, 0x6a0b425));
+  const grid = Array(WIDTH * HEIGHT).fill(0);
+  const rooms = [];
+  const carved = (x,z) => x > 0 && x < WIDTH-1 && z > 0 && z < HEIGHT-1;
+  const carve = (x,z) => { if (carved(x,z)) grid[z*WIDTH+x] = 1; };
+  for (let iz=0; iz<3; iz++) {
+    for (let ix=0; ix<3; ix++) {
+      const w=between(r,6,10), h=between(r,5,8);
+      const x=2 + ix*13 + between(r,0,10-w), z=2 + iz*10 + between(r,0,8-h);
+      rooms.push({ x,z,w,h,cx:x+Math.floor(w/2),cz:z+Math.floor(h/2) });
+      for (let a=x; a<x+w; a++) for (let b=z; b<z+h; b++) carve(a,b);
+    }
+  }
+  function corridor(a,b) {
+    const horizontal = r() < .5;
+    let x = a.cx, z = a.cz;
+    const stepX = () => { while (x!==b.cx) { x+=Math.sign(b.cx-x); carve(x,z); carve(x,z+1); } };
+    const stepZ = () => { while (z!==b.cz) { z+=Math.sign(b.cz-z); carve(x,z); carve(x+1,z); } };
+    if (horizontal) { stepX(); stepZ(); } else { stepZ(); stepX(); }
+    carve(b.cx,b.cz);
+  }
+  for (let i=0;i<rooms.length;i++) {
+    if (i%3<2) corridor(rooms[i],rooms[i+1]);
+    if (i<6 && (i%3 === (i<3 ? 1 : 2) || r()<.42)) corridor(rooms[i],rooms[i+3]);
+  }
+  const start = { x:rooms[0].cx,z:rooms[0].cz };
+  const end = { x:rooms[8].cx,z:rooms[8].cz };
+  const altarRoom = rooms[between(r,3,6)];
+  const altar = { x:altarRoom.cx,z:altarRoom.cz,used:0 };
+  const floor = { depth,grid,rooms,start,end,altar,seen:Array(grid.length).fill(0),
+    enemies:[],loot:[],chests:[],traps:[], nextId:1, mapFlags:{}, returned:false };
+  const occupied = new Set([tile(start.x,start.z), tile(end.x,end.z), tile(altar.x,altar.z)]);
+  function point(room, center = false) {
+    for (let i=0;i<35;i++) {
+      const x = center ? room.cx : between(r,room.x,room.x+room.w-1);
+      const z = center ? room.cz : between(r,room.z,room.z+room.h-1);
+      const key = tile(x,z);
+      if (!occupied.has(key)) { occupied.add(key); return {x,z}; }
+      if (center) break;
+    }
+    for (let z=room.z;z<room.z+room.h;z++) for(let x=room.x;x<room.x+room.w;x++) {
+      const key = tile(x,z);
+      if (!occupied.has(key)) { occupied.add(key); return {x,z}; }
+    }
+    return { x:room.cx,z:room.cz };
+  }
+  function loot(p, spec) { floor.loot.push({ ...p, ...spec, key:floor.nextId++ }); }
+  function enemy(p, kind) { floor.enemies.push(spawnFoe(kind,p,depth,floor.nextId++)); }
+  loot(point(rooms[0]), {id:depth%2 ? 'bread' : 'heal', safe:true});
+  if (depth === 1) loot({x:start.x+1,z:start.z}, {id:'coin', count:12});
+  for (let i=1;i<rooms.length;i++) {
+    const room = rooms[i];
+    const limit = Math.min(FOES.length - 2, Math.floor(depth*1.1));
+    const lower = Math.max(0, limit-4);
+    const threat = 1 + (r() < .2+depth*.07 ? 1 : 0) + (depth>4 && r()<.35 ? 1 : 0);
+    for(let j=0;j<threat;j++) enemy(point(room), between(r,lower,limit));
+    if (r()<.85) loot(point(room),lootRoll(r,depth));
+    if (i===1 || i===5 || r()<.25) {
+      const contents = [lootRoll(r,depth), lootRoll(r,depth)];
+      if (i===1) contents.push({id: 'heal', safe:true});
+      if (depth===1 && i===1) {
+        const starter=pick(random(seed^0x1ac54),['hammer','knife','spear','bow']);
+        contents[0]={id:starter,safe:true};
+        if (starter==='bow') contents[1]={id:'arrow',safe:true};
+      }
+      floor.chests.push({ ...point(room), key:floor.nextId++, contents, open:false });
+    }
+    if (depth>1 || i>3) {
+      if (r()<.57) floor.traps.push({ ...point(room), kind:between(r,0,3), key:floor.nextId++, spent:false, revealed:false });
+    }
+  }
+  if (depth===DEPTH) enemy(point(rooms[8]), FOES.length-1);
+  return floor;
+}
+export function clearAt(floor,x,z,radius=.22) {
+  const x0 = Math.round(x-radius), x1 = Math.round(x+radius);
+  const z0 = Math.round(z-radius), z1 = Math.round(z+radius);
+  return x0 >= 0 && z0 >= 0 && x1 < WIDTH && z1 < HEIGHT &&
+    floor.grid[z0*WIDTH+x0] && floor.grid[z0*WIDTH+x1] && floor.grid[z1*WIDTH+x0] && floor.grid[z1*WIDTH+x1];
+}
+export function visible(floor,x,z,tx,tz) {
+  const d = Math.hypot(tx-x,tz-z);
+  const steps = Math.ceil(d*3);
+  for (let i=1;i<steps;i++) {
+    const f = i/steps;
+    if (!clearAt(floor,x+(tx-x)*f,z+(tz-z)*f,.015)) return false;
+  }
+  return true;
+}
+export function distanceField(floor,x,z) {
+  const result = new Int16Array(floor.grid.length).fill(-1);
+  const queue = [tile(x,z)];
+  result[queue[0]] = 0;
+  for(let i=0;i<queue.length;i++) {
+    const current = queue[i];
+    for (const next of [current+1,current-1,current+WIDTH,current-WIDTH]) {
+      if (floor.grid[next] && result[next]===-1) {
+        result[next]=result[current]+1;
+        queue.push(next);
+      }
+    }
+  }
+  return result;
+}
+export function reveal(floor,x,z,range) {
+  for(let iz=Math.max(1,Math.floor(z-range));iz<=Math.min(HEIGHT-2,Math.ceil(z+range));iz++){
+    for(let ix=Math.max(1,Math.floor(x-range));ix<=Math.min(WIDTH-2,Math.ceil(x+range));ix++){
+      const t=tile(ix,iz);
+      if(floor.grid[t] && !floor.seen[t] && Math.hypot(ix-x,iz-z)<=range && visible(floor,x,z,ix,iz)) floor.seen[t]=1;
+    }
+  }
+}

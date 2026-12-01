@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121313">
+  <meta name="description" content="An original real-time 3D dungeon roguelike. Descend through eight shifting floors, recover the Vaultlight, and find your way home.">
+  <meta property="og:title" content="Vaultlight">
+  <meta property="og:description" content="A real-time dungeon expedition. The light below is your only way home.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="art/vault.webp">
+  <link rel="icon" href="art/lantern.webp">
+  <link rel="stylesheet" href="style.css">
+  <title>Vaultlight | Real-time dungeon roguelike</title>
+</head>
+<body>
+  <div id="app">
+    <header class="top">
+      <div class="top-inner">
+        <a class="brand" href="#expedition" aria-label="Vaultlight expedition">
+          <span class="brand-glyph" aria-hidden="true" data-icon="lantern"></span><span>Vaultlight</span>
+        </a>
+        <nav aria-label="Game sections">
+          <button class="nav-button active" data-page="game" aria-current="page">Expedition</button>
+          <button class="nav-button" data-page="codex">Compendium</button>
+          <button class="nav-button" data-page="records">Records</button>
+        </nav>
+        <div class="top-actions">
+          <button class="icon-button" id="sound-toggle" title="Mute sound" aria-label="Mute sound" aria-pressed="false" data-icon="volume"></button>
+          <button class="icon-button" id="settings-toggle" title="Settings" aria-label="Settings" data-icon="settings"></button>
+        </div>
+      </div>
+    </header>
+    <main id="main">
+      <section id="expedition" aria-label="Expedition">
+        <div class="expedition-grid">
+          <div class="left-col">
+            <div class="viewport" id="viewport">
+              <section id="landing" class="landing" aria-labelledby="title">
+                <div class="hero-overline"><span></span> THE OSSUARY BELOW</div>
+                <div class="hero-copy">
+                  <p class="hero-kicker">A REAL-TIME DUNGEON ROGUELIKE</p>
+                  <h1 id="title">Vaultlight</h1>
+                  <p class="hero-text">Eight floors below, a lantern still burns. Take it from the Hollow Warden and find your way back to daylight.</p>
+                  <div id="landing-difficulty"></div>
+                  <p id="continue-detail" class="continue-detail" hidden></p>
+                  <div class="hero-actions">
+                    <button class="primary" id="start" data-start><span data-icon="lantern" aria-hidden="true"></span> Begin expedition</button>
+                    <button class="secondary" data-dialog="help">How to play</button>
+                  </div>
+                  <button class="text-button" id="new-run" hidden>Start a new expedition</button>
+                </div>
+                <div class="hero-foot"><span data-icon="layers" aria-hidden="true"></span> PROCEDURAL FLOORS <b></b> ONE LIFE PER EXPEDITION</div>
+              </section>
+              <canvas id="scene" aria-label="Three-dimensional dungeon" hidden></canvas>
+              <div class="damage-vignette" id="damage" aria-hidden="true"></div>
+              <div id="game-overlay" class="game-overlay" hidden>
+                <div class="stage-top">
+                  <div class="location-indicator"><span class="diamond"></span><div><b id="location">The Ossuary</b><small id="floor-indicator">FLOOR 01</small></div></div>
+                  <div class="stage-actions">
+                    <button class="icon-button" data-dialog="map" title="Map (M)" aria-label="Open map" data-icon="map"></button>
+                    <button class="icon-button" data-survey title="Search for traps (Q)" aria-label="Search for traps" data-icon="search"></button>
+                    <button class="icon-button" id="fullscreen-toggle" title="Fullscreen" aria-label="Enter fullscreen" aria-pressed="false" data-icon="fullscreen"></button>
+                    <button class="icon-button" data-dialog="pause" title="Pause (Esc)" aria-label="Pause expedition" data-icon="pause"></button>
+                  </div>
+                </div>
+                <div class="boss" id="boss" hidden><b>The Hollow Warden</b><div class="meter health"><span id="boss-meter"></span></div></div>
+                <div id="objective" class="objective" hidden><span data-icon="lantern" aria-hidden="true"></span> Return to the surface</div>
+                <div id="special-panel" class="special-panel" hidden>
+                  <img id="equipped-art" alt="" draggable="false">
+                  <div><small id="equipped-name"></small><b id="special-name"></b><small id="special-state">Ready</small></div>
+                  <kbd title="Hold to charge, then release">F</kbd>
+                  <div class="meter" id="special-meter" role="meter" aria-label="Weapon ability"><span></span></div>
+                </div>
+                <button class="interact" id="interact" hidden><kbd>E</kbd><span></span></button>
+                <div class="touch-controls" aria-label="Touch controls">
+                  <div class="touch-move">
+                    <button class="touch up" data-key="KeyW" aria-label="Move up">▲</button>
+                    <button class="touch left" data-key="KeyA" aria-label="Move left">◀</button>
+                    <button class="touch down" data-key="KeyS" aria-label="Move down">▼</button>
+                    <button class="touch right" data-key="KeyD" aria-label="Move right">▶</button>
+                  </div>
+                  <div class="touch-act"><button class="touch touch-special" id="touch-special" data-key="KeyF" aria-label="Ember Sweep. Hold to charge." data-icon="ember"></button><button class="touch" data-key="ShiftLeft" aria-label="Dash" data-icon="dodge"></button><button class="touch touch-attack" data-key="Space" aria-label="Attack" data-icon="swords"></button></div>
+                </div>
+              </div>
+              <div id="ending" class="ending" hidden>
+                <div class="end-symbol" id="end-icon" data-icon="lantern"></div>
+                <p class="eyebrow" id="end-kicker"></p><h2 id="end-title"></h2><p id="end-text"></p>
+                <div id="end-stats" class="end-stats"></div>
+                <div class="hero-actions"><button class="primary" data-dialog="new-expedition">Begin another expedition</button><button class="secondary" data-open-page="records">View records</button></div>
+              </div>
+            </div>
+            <div class="loadout">
+              <div class="loadout-title"><span class="outline-icon" data-icon="pack"></span><div><h2>Quick slots</h2><small>Press 1–4 to use</small></div></div>
+              <div id="quick" class="quick"></div>
+              <button id="pack-button" class="secondary compact" data-dialog="inventory" disabled><span data-icon="pack" aria-hidden="true"></span> Pack <kbd>I</kbd></button>
+            </div>
+          </div>
+          <aside class="status-column" aria-label="Expedition status">
+            <section class="panel explorer">
+              <h2><span class="outline-icon" data-icon="shield" aria-hidden="true"></span> Delver <span id="level" class="level">LV 1</span></h2>
+              <div class="bar-caption"><label for="hp" data-icon="heart">Vitality</label><output id="hp-label">62 / 62</output></div>
+              <div class="meter health" id="hp" role="meter" aria-label="Vitality"><span></span></div>
+              <div class="bar-caption"><label for="hunger" data-icon="food">Satiety</label><output id="food-label">92%</output></div>
+              <div class="meter food" id="hunger" role="meter" aria-label="Satiety"><span></span></div>
+              <div class="numbers"><span><i data-icon="coin"></i> Gold <b id="gold">0</b></span><span><i data-icon="swords"></i> Slain <b id="kills">0</b></span></div>
+              <div class="hud-dashes"><span>Dash</span><span class="dash-pips" id="dash-pips" role="img" aria-label="Two dashes ready"><i></i><i></i></span><kbd>Shift</kbd></div>
+              <div class="effects" id="statuses" hidden></div>
+            </section>
+            <section class="panel map-panel">
+              <h2><span class="outline-icon" data-icon="map" aria-hidden="true"></span> Floor map <button class="inline-key" id="map-button" title="Expand map" aria-label="Expand map" data-dialog="map" disabled><kbd>M</kbd></button></h2>
+              <div class="map-frame">
+                <canvas id="minimap" width="306" height="155" aria-label="Discovered floor map"></canvas>
+                <div id="map-placeholder"><span data-icon="compass" aria-hidden="true"></span><small>Awaiting descent</small></div>
+              </div>
+              <div class="map-legend"><span><b class="map-player"></b> You</span><span><b class="map-down"></b> Down</span><span><b class="map-up"></b> Up</span></div>
+            </section>
+            <section class="panel journal">
+              <h2><span class="outline-icon" data-icon="journal" aria-hidden="true"></span> Expedition log</h2>
+              <div id="log"><p>The ossuary is quiet.</p><p>Begin an expedition to enter.</p></div>
+            </section>
+          </aside>
+        </div>
+        <div class="key-strip" aria-label="Common controls">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
+          <span><kbd>Space</kbd> Attack</span>
+          <span><kbd>Shift</kbd> Dash</span>
+          <span><kbd>F</kbd> Weapon ability</span>
+          <span><kbd>E</kbd> Interact</span><button class="text-button key-action" id="search-button"><kbd>Q</kbd> Search</button>
+          <button class="text-button" data-dialog="help"><span data-icon="help"></span> All controls</button>
+        </div>
+      </section>
+      <section class="collection-page" id="codex" hidden aria-labelledby="codex-title">
+        <div class="page-heading">
+          <div><p class="eyebrow">THE OSSUARY FIELD GUIDE</p><h1 id="codex-title">Compendium</h1><p>Study the gear, supplies, and curious magic you can find below.</p></div>
+          <label class="search-field"><span data-icon="search" aria-hidden="true"></span><input id="search" type="search" placeholder="Find an item" aria-label="Find an item"></label>
+        </div>
+        <div id="filters" class="filters" aria-label="Item categories"></div>
+        <div id="catalog-grid" class="catalog-grid"></div>
+      </section>
+      <section class="collection-page" id="records" hidden aria-labelledby="records-title">
+        <div class="page-heading"><div><p class="eyebrow">EXPEDITION ARCHIVE</p><h1 id="records-title">Records</h1><p>Runs are stored in this browser and ranked by score.</p></div></div>
+        <div id="records-content"></div>
+      </section>
+    </main>
+    <footer><span>VAULTLIGHT <i></i> VERSION 1.2</span><button class="text-button" data-dialog="credits">Credits</button></footer>
+    <dialog id="modal" aria-labelledby="dialog-title"><div class="dialog-head"><div><p id="dialog-kicker" class="eyebrow"></p><h2 id="dialog-title"></h2></div><button class="icon-button" id="close-modal" aria-label="Close" data-icon="close"></button></div><div id="dialog-body" class="dialog-body"></div></dialog>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+  <noscript><p class="no-script">Enable JavaScript to play Vaultlight.</p></noscript>
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>

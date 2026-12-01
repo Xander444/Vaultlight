@@ -1,0 +1,859 @@
+import { ITEMS, ITEM_LIST, WEAPON_SPECIALS, MYSTERY, APPEARANCES, SINGULAR, FOES, DEPTH, PALETTE } from './catalog.mjs';
+import { WIDTH, HEIGHT, clamp, dist, tile, random, createRun, createFloor, addItem, bagItem, removeItem, spendItem, lootRoll, spawnFoe, clearAt, visible, distanceField, reveal } from './world.mjs';
+
+const EMPTY_WEAPON = { name:'Bare hands', power:4, rate:.38, range:1.28 };
+const EMPTY_ARMOR = { name:'Unarmored', guard:0, weight:0 };
+const COMPASS = [[1,0],[-1,0],[0,1],[0,-1]];
+const DASH_DURATION = .17;
+const DASH_RECHARGE = 1.3;
+const ATTACK_BUFFER = .17;
+export const SWORD_MOVES = {
+  cut:    { angle:1.04, reach:1.64, wind:.082, duration:.28, power:.83, direction: 1, tint:'#f1c282' },
+  return: { angle:1.16, reach:1.78, wind:.086, duration:.32, power:.97, direction:-1, tint:'#f4d19e' },
+  cleave: { angle:1.43, reach:2.14, wind:.14, duration:.49, power:1.36, direction:1, tint:'#faab64' },
+  dash:   { angle:.89, reach:2.0, wind:.045, duration:.31, power:.93, direction:1, tint:'#9ae7d3' }
+};
+const COMBO = ['cut','return','cleave'];
+export const isSword = (id) => id === 'sword' || id === 'greatblade';
+export const MODES = {
+  story: { name:'Easy', description:'Extra healing. Foes hit less.', harm:.68, food:.73, power:1.18, recovery:1.14, awareness:.9 },
+  standard: { name:'Medium', description:'Standard supplies and damage.', harm:1, food:1, power:1, recovery:1, awareness:1 },
+  hard: { name:'Hard', description:'Scarce healing. Foes attack more often.', harm:1.32, food:1.23, power:1, recovery:.86, awareness:1.16 }
+};
+const EFFECTS = {
+  muddle:'Confused', visions:'Hallucinating', poison:'Poisoned', truesight:'True sight',
+  haste:'Hastened', blind:'Blinded', float:'Levitating', sleep:'Asleep', lamp:'Bright light'
+};
+const ID_GROUPS = { idPotion:['potion'], idScroll:['scroll'], idWeapon:['weapon'], idArmor:['armor'], idRelic:['ring','wand'] };
+const TRAPS = ['Spike plate','Venom dart','Cinder vent','Alarm bell'];
+
+export function itemPresentation(run, item, codex = false) {
+  const d = ITEMS[item.id];
+  const mystery = !codex && !item.appraised && MYSTERY.has(d.type) && !run?.known[d.id];
+  const look = run?.appearance[d.id] ?? 0;
+  const index = ITEM_LIST.filter(i=>i.type===d.type).findIndex(i=>i.id===d.id);
+  const pigment = MYSTERY.has(d.type) && run && !codex ? look : index;
+  const name = mystery ? APPEARANCES[d.type][look] + ' ' + SINGULAR[d.type] : d.name;
+  return {
+    ...d, name, mystery, shade: MYSTERY.has(d.type) ? pigment : null,
+    tint: MYSTERY.has(d.type) ? PALETTE[pigment % PALETTE.length] : d.tint,
+    description: mystery ? 'Its properties are unknown in this expedition. Use it or read a matching identification sigil.' : d.description
+  };
+}
+
+export class Expedition {
+  constructor(callback = () => {}) { this.emit = callback; this.run = null; this.phase = 'menu'; }
+  get p() { return this.run?.player; }
+  get floor() { return this.run?.floors[this.run.depth]; }
+  get mode() { return MODES[this.run.difficulty] ?? MODES.standard; }
+  start(seed, mode) {
+    this.run = createRun(seed, mode);
+    this.prepareFloor('start');
+    this.log('The way down is open. Bring the Vaultlight home.', 'gold');
+    this.emit('save');
+  }
+  resume(run) {
+    this.run = run;
+    this.prepareFloor(null);
+    this.log('You take up your lantern again.');
+  }
+  resetTransient() {
+    this.phase = 'playing';
+    this.shots = [];
+    this.nextShot = 1;
+    this.dodge = { charges:2, refill:0, remaining:0, x:0,z:0, echo:0, struck:false };
+    this.hurtUntil = 0;
+    this.attackUntil = 0;
+    this.combat = {
+      move:null, combo:0, comboUntil:0, bufferedAttack:null, bufferedDash:0, bufferedSpecial:0,
+      charge:null, specialUntil:0, specialDelay:1, hitStop:0
+    };
+    this.fieldTimer = 0;
+    this.mapTimer = 0;
+    this.saveAt = this.run.clock + 6;
+    this.tickAt = this.run.clock + 1;
+    this.blinkAt = this.run.clock + 38;
+    this.field = null;
+  }
+  prepareFloor(entrance) {
+    const r = this.run;
+    r.floors[r.depth] ??= createFloor(r.seed, r.depth);
+    if (entrance) Object.assign(this.p, this.floor[entrance]);
+    this.resetTransient();
+    this.rng = random(r.seed ^ (r.depth * 0x1837ba) ^ Math.floor(r.clock * 500));
+    if (r.lantern && r.depth < DEPTH && !this.floor.returned) {
+      this.floor.returned = true;
+      for (const room of [this.floor.rooms[3],this.floor.rooms[5]]) {
+        const kind = r.depth > 3 ? 7 : 4;
+        const f = spawnFoe(kind,{x:room.cx,z:room.cz},r.depth,this.floor.nextId++);
+        f.alert = true;
+        this.floor.enemies.push(f);
+      }
+    }
+    reveal(this.floor,this.p.x,this.p.z,this.viewRange());
+    this.emit('floor', this.floor);
+  }
+  log(text, kind = 'plain') {
+    this.run.log.unshift({text,kind});
+    this.run.log.length = Math.min(this.run.log.length, 26);
+    this.emit('update');
+  }
+  sound(name) { this.emit('sound', name); }
+  visual(name,x,z,tint = '#ddb678',extra = {}) { this.emit('vfx',{name,x,z,tint,...extra}); }
+  status(who, effect) { return (who.fx[effect] ?? 0) > this.run.clock; }
+  buff(who, effect, seconds) {
+    who.fx[effect] = Math.max(who.fx[effect] ?? 0, this.run.clock+seconds);
+  }
+  activeEffects() { return Object.entries(EFFECTS).filter(([id])=>this.status(this.p,id)).map(([,label])=>label); }
+  gear(slot) { return bagItem(this.run,this.run.equipment[slot]); }
+  passive(name) { return ITEMS[this.gear('ring')?.id]?.passive === name; }
+  viewRange() {
+    return this.status(this.p,'blind') ? 2.45 : 7 + (this.status(this.p,'lamp') ? 2.7 : 0) + (this.run.lantern ? 1.3 : 0);
+  }
+  seer() { return this.passive('vision') || this.status(this.p,'truesight'); }
+  hasSword() { return isSword(this.gear('weapon')?.id); }
+  weaponSpecial() { return WEAPON_SPECIALS[this.gear('weapon')?.id]; }
+  specialAmmo(spec) { return spec.ammo ? this.run.bag.find(i=>i.id===spec.ammo) : null; }
+  dodgeCharge() {
+    const { charges, refill } = this.dodge;
+    return charges === 2 ? 1 : clamp(1-refill/DASH_RECHARGE,0,1);
+  }
+  specialCharge() {
+    const charge = this.combat.charge;
+    return charge ? clamp((this.run.clock-charge.started)/charge.duration,0,1) : 0;
+  }
+  specialReady() { return clamp(1-(this.combat.specialUntil-this.run.clock)/this.combat.specialDelay,0,1); }
+  clearCombatInput() {
+    if (!this.combat) return;
+    this.combat.charge = null;
+    this.combat.bufferedAttack = null;
+    this.combat.bufferedDash = 0;
+    this.combat.bufferedSpecial = 0;
+  }
+  survey() {
+    if (this.phase!=='playing') return;
+    let found = 0;
+    const f = this.floor, p = this.p;
+    for (const trap of f.traps) {
+      if (!trap.revealed && dist(trap,p) < (this.passive('search') ? 8 : 5) && visible(f,p.x,p.z,trap.x,trap.z)) {
+        trap.revealed = true; found++;
+      }
+    }
+    this.log(found ? 'You spot ' + found + (found===1 ? ' hidden trap.' : ' hidden traps.') : 'You find no hidden traps nearby.');
+    this.sound('magic');
+  }
+  tick(dt, input) {
+    if (this.phase !== 'playing') return;
+    const r=this.run,p=this.p,floor=this.floor;
+    const combat=this.combat;
+    if (input.attackPressed || input.attack) combat.bufferedAttack = { aim:input.aim, until:r.clock+ATTACK_BUFFER };
+    if (input.dodge) combat.bufferedDash = r.clock+ATTACK_BUFFER;
+    if (input.specialPressed) combat.bufferedSpecial = r.clock+ATTACK_BUFFER;
+    if (combat.hitStop>0) {
+      combat.hitStop=Math.max(0,combat.hitStop-dt);
+      return;
+    }
+    r.clock += dt;
+    if (this.dodge.charges<2) {
+      this.dodge.refill-=dt;
+      if (this.dodge.refill<=0) {
+        this.dodge.charges++;
+        this.dodge.refill=this.dodge.charges<2 ? DASH_RECHARGE+this.dodge.refill : 0;
+      }
+    }
+    this.dodge.remaining = Math.max(0,this.dodge.remaining-dt);
+    let {x=0,z=0} = input;
+    const asleep = this.status(p,'sleep');
+    if (asleep) {
+      x=z=0;
+      this.clearCombatInput();
+      if (combat.move) this.attackUntil = r.clock;
+      combat.move = null;
+      this.dodge.remaining = 0;
+    }
+    if (x || z) {
+      const len=Math.hypot(x,z);
+      x/=len; z/=len;
+      if (this.status(p,'muddle')) { x=-x; z=-z; }
+      if (!combat.move && !combat.charge && !this.dodge.remaining) p.angle=Math.atan2(x,z);
+    }
+    if (!asleep && combat.bufferedDash>r.clock && !this.dodge.remaining && this.dodge.charges) {
+      this.startDash(x,z);
+    }
+    if (!asleep) this.updateCombatInput(input);
+    const weight = ITEMS[this.gear('armor')?.id]?.weight ?? 0;
+    const move=combat.move;
+    const stance=combat.charge ? .59 : move && r.clock<move.hitAt ? .45 : move ? .8 : 1;
+    const speed = this.dodge.remaining>0 ? 13.1 : 3.75*(1-weight)*(this.status(p,'haste') ? 1.42 : 1)*(p.food<=0 ? .83 : 1)*stance;
+    if (this.dodge.remaining>0) {
+      x=this.dodge.x; z=this.dodge.z;
+      if (r.clock>=this.dodge.echo) {
+        this.visual('dashTrail',p.x,p.z,'#8acdb9',{angle:Math.atan2(x,z)});
+        this.dodge.echo=r.clock+.038;
+      }
+    }
+    this.move(p,x*speed*dt,z*speed*dt,.23,true);
+    this.advanceCombatMove();
+    if (!asleep && !this.dodge.remaining && !combat.move && !combat.charge && combat.bufferedAttack?.until>r.clock && !this.hasSword()) {
+      if (this.attack(combat.bufferedAttack.aim)) combat.bufferedAttack=null;
+    }
+    this.updateTraps();
+    if (this.phase!=='playing') return;
+    this.pickups();
+    if (this.phase!=='playing') return;
+    this.fieldTimer -= dt;
+    if (this.fieldTimer<=0) {
+      this.field=distanceField(floor,p.x,p.z);
+      this.fieldTimer=.18;
+    }
+    for (const e of floor.enemies) {
+      if (e.hp>0) this.updateFoe(e,dt);
+      if (this.phase!=='playing') return;
+    }
+    this.updateShots(dt);
+    if (this.phase!=='playing') return;
+    this.mapTimer-=dt;
+    if (this.mapTimer<=0) {
+      reveal(floor,p.x,p.z,this.viewRange());
+      if (this.seer() || this.passive('search')) {
+        for(const t of floor.traps) if (dist(t,p)<5 && visible(floor,p.x,p.z,t.x,t.z)) t.revealed=true;
+      }
+      this.mapTimer=.18;
+    }
+    if (r.clock>=this.tickAt) {
+      this.tickAt=r.clock+1;
+      this.metabolism();
+      if (this.phase!=='playing') return;
+    }
+    if (r.clock>=this.saveAt) { this.saveAt=r.clock+6; this.emit('save'); }
+  }
+  startDash(x,z) {
+    const d=this.dodge,c=this.combat,p=this.p;
+    if (d.charges===2) d.refill=DASH_RECHARGE;
+    d.charges--;
+    d.remaining=DASH_DURATION;
+    d.echo=0;
+    d.struck=false;
+    d.x=x || z ? x : Math.sin(p.angle);
+    d.z=x || z ? z : Math.cos(p.angle);
+    p.angle=Math.atan2(d.x,d.z);
+    c.bufferedDash=0;
+    if (c.move) this.attackUntil=this.run.clock;
+    c.move=null;
+    c.charge=null;
+    c.combo=0;
+    c.comboUntil=0;
+    this.sound('dodge');
+  }
+  updateCombatInput(input) {
+    const c=this.combat,time=this.run.clock,d=this.dodge;
+    const weapon=this.gear('weapon'), spec=WEAPON_SPECIALS[weapon?.id];
+    if (c.move && time>=c.move.endAt) c.move=null;
+    if (spec && !d.remaining && !c.move && time>=c.specialUntil && (input.special || c.bufferedSpecial>time) &&
+      !c.charge && (!spec.ammo || this.specialAmmo(spec))) {
+      c.charge={ started:time, angle:this.chooseAim(input.aim,spec.range), duration:spec.charge, ready:false };
+      c.bufferedSpecial=0;
+      this.sound('charge');
+    }
+    if (c.charge) {
+      c.charge.angle=this.chooseAim(input.aim,spec.range);
+      this.p.angle=c.charge.angle;
+      const strength=this.specialCharge();
+      if (strength>=1 && !c.charge.ready) {
+        c.charge.ready=true;
+        this.visual('chargeReady',this.p.x,this.p.z,spec.tint);
+        this.sound('chargeReady');
+      }
+      if (!input.special) {
+        this.attackUntil=time+spec.wind+.3;
+        c.move={name:'special',special:spec,angle:c.charge.angle,weapon:weapon.uid,
+          startAt:time,hitAt:time+spec.wind,endAt:this.attackUntil,strength,hit:false};
+        c.charge=null;
+        c.combo=0;
+      }
+      return;
+    }
+    if (!this.hasSword()) return;
+    const pending=c.bufferedAttack;
+    if (!pending || pending.until<=time || c.move || time<this.attackUntil) return;
+    if (d.remaining) {
+      if (d.struck) return;
+      d.struck=true;
+      this.beginSwordMove('dash',Math.atan2(d.x,d.z));
+    } else {
+      if (time>c.comboUntil) c.combo=0;
+      const name=COMBO[c.combo];
+      const def=ITEMS[this.gear('weapon').id];
+      this.beginSwordMove(name,this.chooseAim(pending.aim,SWORD_MOVES[name].reach+def.range-ITEMS.sword.range));
+      c.combo=(c.combo+1)%COMBO.length;
+      c.comboUntil=c.move.endAt+.39;
+    }
+    c.bufferedAttack=null;
+  }
+  beginSwordMove(name,angle) {
+    const time=this.run.clock,weapon=this.gear('weapon'),p=this.p;
+    const def=ITEMS[weapon.id],spec=SWORD_MOVES[name];
+    const timeScale=(this.status(p,'haste') ? .69 : 1)*(this.passive('dex') ? .78 : 1)*
+      (weapon.id==='greatblade' && name!=='dash' ? 1.5 : 1);
+    this.attackUntil=time+spec.duration*timeScale;
+    this.combat.move={
+      name,angle,weapon:weapon.uid,startAt:time,hitAt:time+spec.wind*timeScale,endAt:this.attackUntil,
+      reach:spec.reach+def.range-ITEMS.sword.range,hit:false
+    };
+    p.angle=angle;
+  }
+  advanceCombatMove() {
+    const m=this.combat.move;
+    if (!m || m.hit || m.hitAt>this.run.clock) return;
+    const weapon=this.gear('weapon');
+    if (!weapon || weapon.uid!==m.weapon) { this.combat.move=null; return; }
+    m.hit=true;
+    if (m.special) { this.resolveSpecial(m,weapon);return; }
+    const spec=SWORD_MOVES[m.name],p=this.p;
+    if (m.name==='cut' || m.name==='return' || m.name==='cleave') {
+      const lunge=m.name==='cleave' ? .34 : .22;
+      this.move(p,Math.sin(m.angle)*lunge,Math.cos(m.angle)*lunge,.23,true);
+    }
+    const halfAngle=spec.angle;
+    const power=this.weaponPower(ITEMS[weapon.id],weapon)*spec.power;
+    const heavy=m.name==='cleave';
+    this.visual('blade',p.x,p.z,spec.tint,{
+      angle:m.angle,halfAngle,direction:spec.direction,range:m.reach,heavy,move:m.name
+    });
+    this.sound(m.name==='dash'?'dashCut':heavy?'cleave':'blade');
+    let hit=false;
+    for(const e of this.floor.enemies) {
+      if (e.hp<=0) continue;
+      const gap=dist(e,p), dot=(Math.sin(m.angle)*(e.x-p.x)+Math.cos(m.angle)*(e.z-p.z))/Math.max(.01,gap);
+      if (gap>=m.reach || !visible(this.floor,p.x,p.z,e.x,e.z)) continue;
+      if (gap>=.57) {
+        const offCenter=Math.acos(clamp(dot,-1,1));
+        const reach=m.reach*(.83+.17*Math.cos(Math.PI*offCenter/(2*halfAngle)));
+        if (offCenter>halfAngle || gap>reach) continue;
+      }
+      this.damageFoe(e,power,{blade:true,heavy,angle:m.angle,tint:spec.tint});
+      if (heavy && e.hp>0 && !FOES[e.kind].boss && !this.status(e,'brace')) {
+        this.buff(e,'hold',.18);
+        this.buff(e,'brace',1.15);
+      }
+      hit=true;
+    }
+    if (hit) {
+      this.combat.hitStop=heavy ? .047 : .024;
+      this.sound(heavy?'heavyHit':'bladeHit');
+    }
+  }
+  resolveSpecial(m,weapon) {
+    const spec=m.special,p=this.p,def=ITEMS[weapon.id];
+    const ammo=this.specialAmmo(spec);
+    if (spec.ammo && !ammo) return;
+    const charged=m.strength>=.7;
+    const power=this.weaponPower(def,weapon)*spec.power*(.64+.36*m.strength);
+    const range=spec.range*(.79+.21*m.strength);
+    const dx=Math.sin(m.angle), dz=Math.cos(m.angle);
+    if (spec.lunge) {
+      const distance=spec.lunge*(.66+.34*m.strength);
+      for(let i=0;i<6;i++) this.move(p,dx*distance/6,dz*distance/6,.23,true);
+    }
+    this.combat.specialDelay=spec.cooldown;
+    this.combat.specialUntil=this.run.clock+spec.cooldown;
+    const effects={angle:m.angle,range,heavy:charged};
+    if (spec.shape==='shot') {
+      this.visual('chargeReady',p.x,p.z,spec.tint);
+      this.sound('shot');
+      for(const offset of spec.spread ?? [0]){
+        this.shoot(p,m.angle+offset,power,range,'player',spec.shot,spec.pierce??1,
+          {slow:spec.slow,poison:spec.poison,returning:spec.returning});
+      }
+      if (ammo) spendItem(this.run,ammo);
+      if (def.consumable) spendItem(this.run,weapon);
+      return;
+    }
+    if (spec.shape==='arc') this.visual('blade',p.x,p.z,spec.tint,{...effects,halfAngle:spec.half,direction:-1,move:'special'});
+    if (spec.shape==='ring') this.visual('shockwave',p.x,p.z,spec.tint,effects);
+    if (spec.shape==='line') this.visual('rift',p.x,p.z,spec.tint,{...effects,width:spec.width});
+    this.sound(spec.shape==='arc'?'sweep':spec.shape==='ring'?'heavyHit':'cleave');
+    const targets=[];
+    for(const e of this.floor.enemies) {
+      if(e.hp<=0 || !visible(this.floor,p.x,p.z,e.x,e.z)) continue;
+      const x=e.x-p.x,z=e.z-p.z,gap=Math.hypot(x,z),along=x*dx+z*dz;
+      if(spec.shape==='ring' && gap>=range) continue;
+      if(spec.shape==='arc' && (gap>=range || gap>=.57 && along<gap*Math.cos(spec.half))) continue;
+      if(spec.shape==='line' && (along<-.18 || along>range || Math.abs(x*dz-z*dx)>spec.width)) continue;
+      targets.push(e);
+    }
+    if (spec.single) targets.sort((a,b)=>dist(a,p)-dist(b,p)).splice(1);
+    for(const e of targets) {
+      const facing=(e.x-p.x)*Math.sin(e.angle)+(e.z-p.z)*Math.cos(e.angle);
+      const bonus=spec.backstab && facing>dist(e,p)*.48 ? spec.backstab : 1;
+      this.damageFoe(e,power*bonus,{blade:true,heavy:charged,angle:m.angle,tint:spec.tint,knockback:spec.knockback});
+      if(charged && spec.stagger && e.hp>0 && !FOES[e.kind].boss && !this.status(e,'brace')){
+        this.buff(e,'hold',spec.stagger);
+        this.buff(e,'brace',1.15);
+      }
+    }
+    if(targets.length) this.combat.hitStop=charged ? .052 : .02;
+  }
+  move(who, dx,dz,radius, isPlayer=false) {
+    const can=(x,z)=>{
+      if (!clearAt(this.floor,x,z,radius)) return false;
+      const p=this.p;
+      if (isPlayer && !this.dodge.remaining) {
+        return !this.floor.enemies.some(e=>e.hp>0 && Math.hypot(e.x-x,e.z-z)<.54 && Math.hypot(e.x-x,e.z-z)<dist(e,p)-.003);
+      }
+      if (!isPlayer) {
+        const gap=Math.hypot(p.x-x,p.z-z);
+        return gap>=.57 || gap>=dist(who,p)-.003;
+      }
+      return true;
+    };
+    if (can(who.x+dx,who.z)) who.x+=dx;
+    if (can(who.x,who.z+dz)) who.z+=dz;
+  }
+  metabolism() {
+    const r=this.run,p=this.p;
+    const rate=(this.passive('hunger') ? .48 : this.passive('regen') ? 1.18 : 1) * this.mode.food;
+    p.food=Math.max(0,p.food-.245*rate);
+    if (p.food<=0) { this.damagePlayer(2,'starvation',true); return; }
+    if (this.status(p,'poison')) this.damagePlayer(2,'poison',true);
+    if (p.hp>0 && p.food>16 && (this.passive('regen') || r.clock - (p.lastHit ?? -100)>8)) {
+      p.hp=Math.min(p.maxHp,p.hp+(this.passive('regen') ? .94 : .42));
+    }
+    if (this.passive('blink') && r.clock>this.blinkAt) {
+      this.blinkAt=r.clock+30+this.rng()*30; this.blink();
+      this.log('Fractured Orbit folds the passage around you.');
+    }
+  }
+  addLoot(spec,x,z) { this.floor.loot.push({...spec,x,z,key:this.floor.nextId++}); }
+  receive(spec) {
+    const r=this.run;
+    if (spec.id==='coin') {
+      r.gold+=spec.count ?? 1; r.stats.found+=spec.count ?? 1; this.sound('coin'); return true;
+    }
+    if (spec.id==='light') {
+      r.lantern=true; this.log('Vaultlight recovered. Return to the surface!', 'gold');
+      this.visual('burst',this.p.x,this.p.z,'#7be5d3'); this.sound('level'); this.emit('save');
+      return true;
+    }
+    const previous = r.bag.find(i=>i.id===spec.id);
+    const item = addItem(r,spec.id,spec);
+    if (!item) return false;
+    const d=ITEMS[item.id];
+    if (!previous && (d.type==='potion' || d.type==='food' || d.type==='wand' || d.type==='scroll') && r.quick.includes(null)) {
+      r.quick[r.quick.indexOf(null)] = item.uid;
+    }
+    this.log('Picked up ' + itemPresentation(r,item).name + '.');
+    this.sound('pick');
+    return true;
+  }
+  pickups() {
+    const p=this.p;
+    for (const spec of this.floor.loot) {
+      if (spec.taken || (spec.delayUntil ?? 0)>this.run.clock || dist(spec,p)>.64) continue;
+      if (this.receive(spec)) spec.taken=true;
+      else if (this.run.clock>(this.packWarn??0)) { this.packWarn=this.run.clock+5; this.log('Your pack is full.', 'warn'); }
+    }
+  }
+  near() {
+    if (!this.floor || !this.p) return null;
+    const f=this.floor, r=this.run,p=this.p;
+    const targets=f.chests.filter(c=>!c.open).map(c=>({kind:'chest',point:c,label:'Open chest'}));
+    targets.push({kind:'up',point:f.start,label:r.depth>1?'Climb stairs':'Leave with the Vaultlight'});
+    if (r.depth<DEPTH) targets.push({kind:'down',point:f.end,label:'Descend to floor '+(r.depth+1)});
+    if (f.altar.used<3) {
+      const price=[16,22,28][f.altar.used];
+      targets.push({kind:'altar',point:f.altar,label:['Buy Saltbread','Buy Rose Remedy','Buy Sunroot Elixir'][f.altar.used]+' · '+price+' gold',price});
+    }
+    return targets.filter(t=>!(t.kind==='up' && r.depth===1 && !r.lantern) && dist(t.point,p)<1.26 && visible(f,p.x,p.z,t.point.x,t.point.z))
+      .sort((a,b)=>dist(a.point,p)-dist(b.point,p))[0] ?? null;
+  }
+  interact() {
+    if (this.phase!=='playing' || this.status(this.p,'sleep')) return;
+    const t=this.near(),r=this.run;
+    if (!t) return;
+    if (t.kind==='chest') {
+      t.point.open=true;
+      const offsets=[[.43,0],[-.42,0],[0,.43]];
+      for(const [i,item] of t.point.contents.entries()){
+        const [a,b]=offsets[i%offsets.length];
+        this.addLoot(item,t.point.x+a,t.point.z+b);
+      }
+      this.visual('burst',t.point.x,t.point.z,'#d7b679'); this.sound('chest');
+      return;
+    }
+    if (t.kind==='altar') {
+      if (r.gold<t.price) { this.log('The altar requires '+t.price+' gold.','warn'); return; }
+      if (!this.receive({id:['bread','heal','greaterHeal'][t.point.used], safe:true})) {
+        this.log('Your pack is full.','warn'); return;
+      }
+      r.gold-=t.price; r.stats.spent+=t.price; t.point.used++;
+      this.sound('coin'); this.emit('save'); return;
+    }
+    if (t.kind==='up' && r.depth===1) { this.finish(true); return; }
+    r.depth+=t.kind==='up' ? -1 : 1;
+    r.deepest=Math.max(r.deepest,r.depth);
+    this.prepareFloor(t.kind==='up' ? 'end' : 'start');
+    this.log(t.kind==='up' ? 'You climb to floor '+r.depth+'.' : 'You descend to floor '+r.depth+'.','gold');
+    this.sound('step'); this.emit('save');
+  }
+  updateTraps() {
+    const p=this.p,f=this.floor;
+    if (this.status(p,'float')) return;
+    for(const t of f.traps) {
+      if (t.spent || dist(p,t)>.43) continue;
+      t.spent=t.revealed=true;
+      this.log(TRAPS[t.kind]+' triggered!', 'warn');
+      this.visual('burst',t.x,t.z,'#e5664b'); this.sound('trap');
+      if (t.kind===3) { for(const e of f.enemies) e.alert=true; continue; }
+      this.damagePlayer(8+(t.kind===2 ? 4 : 0)+this.run.depth,TRAPS[t.kind].toLowerCase(),true);
+      if (t.kind===1) this.buff(p,'poison',7);
+      if (t.kind===2) this.buff(p,'blind',3);
+      if (this.phase!=='playing') return;
+    }
+  }
+  chooseAim(aim,range,auto=true) {
+    const p=this.p;
+    if (aim && Math.hypot(aim.x-p.x,aim.z-p.z)>.14) return Math.atan2(aim.x-p.x,aim.z-p.z);
+    const close=auto && this.floor.enemies.filter(e=>e.hp>0 && dist(e,p)<range+.45 && visible(this.floor,p.x,p.z,e.x,e.z) && this.foeVisible(e))
+      .sort((a,b)=>dist(a,p)-dist(b,p))[0];
+    return close ? Math.atan2(close.x-p.x,close.z-p.z) : p.angle;
+  }
+  foeVisible(e) {
+    return this.seer() || (!this.status(e,'invisible') && !(FOES[e.kind].trait==='veil' && !this.status(e,'null') && Math.sin(this.run.clock*2+e.id)> .48));
+  }
+  weaponPower(def,weapon,adjustment=0) {
+    const p=this.p;
+    const bonus=adjustment+(weapon?.bonus ?? 0)+p.strength-p.weak+
+      (this.passive('strength')?3:0)+(this.passive('damage')?4:0);
+    return Math.max(2,(def.power+bonus)*this.mode.power);
+  }
+  attack(aim) {
+    const r=this.run,p=this.p;
+    if (r.clock<this.attackUntil || this.status(p,'sleep')) return;
+    const weapon=this.gear('weapon'), d=ITEMS[weapon?.id] ?? EMPTY_WEAPON;
+    const ammo = d.id==='bow' ? r.bag.find(i=>i.id==='arrow') : null;
+    const shot = d.shot && (d.id!=='bow' || ammo);
+    const range = d.id==='bow' && !ammo ? 1.48 : d.range;
+    const rate=d.rate*(this.status(p,'haste') ? .63 : 1)*(this.passive('dex') ? .72 : 1);
+    const power=this.weaponPower(d,weapon,d.id==='bow' && !ammo ? -5 : 0);
+    p.angle=this.chooseAim(aim,range);
+    this.attackUntil=r.clock+rate;
+    this.visual('swing',p.x,p.z,'#e9b67b',{angle:p.angle,range:shot?.65:range});
+    this.sound(shot?'shot':'swing');
+    if (shot) {
+      const kind=d.id==='disc'?'disc':d.id==='dart'?'needle':'arrow';
+      this.shoot(p,p.angle,power,range,'player',kind,d.pierce?2:1,{slow:d.slow?3:0});
+      if (ammo) spendItem(r,ammo);
+      if (d.consumable) spendItem(r,weapon);
+      return true;
+    }
+    for (const e of this.floor.enemies) {
+      const gap=dist(e,p), dot=(Math.sin(p.angle)*(e.x-p.x)+Math.cos(p.angle)*(e.z-p.z))/Math.max(.01,gap);
+      if (e.hp>0 && gap<range && (gap<.72 || dot>(d.arc??.37)) && visible(this.floor,p.x,p.z,e.x,e.z)) this.damageFoe(e,power);
+    }
+    return true;
+  }
+  shoot(who,angle,power,range,owner,kind,pierce=1,traits={}) {
+    this.shots.push({
+      id:this.nextShot++,x:who.x+Math.sin(angle)*.35,z:who.z+Math.cos(angle)*.35,angle,
+      speed:owner==='player'?13:6.4,range,power,owner,kind,pierce,hits:[],...traits
+    });
+  }
+  updateShots(dt) {
+    const f=this.floor;
+    for (const s of this.shots) {
+      if (s.dead) continue;
+      if (s.home) {
+        if (dist(s,this.p)<.56) {s.dead=true;continue;}
+        s.angle=Math.atan2(this.p.x-s.x,this.p.z-s.z);
+      }
+      const delta=Math.min(s.range,s.speed*dt);
+      const n=Math.max(1,Math.ceil(delta/.18));
+      for (let step=0;step<n && !s.dead;step++) {
+        const stepSize=delta/n;
+        const previousX=s.x,previousZ=s.z;
+        s.x+=Math.sin(s.angle)*stepSize; s.z+=Math.cos(s.angle)*stepSize;
+        s.range-=stepSize;
+        if (!clearAt(f,s.x,s.z,.02)) {
+          if (s.returning && !s.home) {
+            s.x=previousX;s.z=previousZ;s.range=0;
+          } else s.dead=true;
+          break;
+        }
+        if (s.owner==='enemy') {
+          if (dist(s,this.p)<.53) {
+            this.damagePlayer(s.power,'a vault bolt');
+            s.dead=true;
+          }
+          continue;
+        }
+        for (const e of f.enemies) {
+          if (e.hp<=0 || dist(s,e)>(FOES[e.kind].boss?.83:.53) || s.hits.includes(e.id)) continue;
+          s.hits.push(e.id);
+          this.damageFoe(e,s.power);
+          if (s.kind==='ice') this.buff(e,'slow',5);
+          if (s.slow) this.buff(e,'slow',s.slow);
+          if (s.poison && e.hp>0) {
+            if (!this.status(e,'poison')) e.poisonAt=this.run.clock+.55;
+            this.buff(e,'poison',s.poison);
+          }
+          if (s.kind==='fire') {
+            for(const other of f.enemies) if(other!==e && other.hp>0 && dist(e,other)<2.4) this.damageFoe(other,s.power*.58);
+            this.visual('burst',s.x,s.z,'#f48d53');
+          }
+          if (!s.returning && --s.pierce<=0) { s.dead=true; break; }
+        }
+      }
+      if (s.range<=.01) {
+        if (s.returning && !s.home) {s.home=true;s.range=8;s.hits=[];}
+        else s.dead=true;
+      }
+    }
+    this.shots=this.shots.filter(s=>!s.dead);
+  }
+  damageFoe(e, amount, impact=null) {
+    if (e.hp<=0) return;
+    const d=FOES[e.kind], p=this.p, r=this.run;
+    e.hp-=Math.max(1,Math.round(amount*(.9+this.rng()*.2)));
+    e.alert=true; e.hitUntil=r.clock+.18; e.fx.invisible=0;
+    if (impact?.blade) this.visual('bladeHit',e.x,e.z,impact.tint,impact);
+    else { this.visual('hit',e.x,e.z,d.color); this.sound('hit'); }
+    if (e.hp>0) {
+      if (impact?.dot) return;
+      const gap=Math.max(.1,dist(e,p)), impulse=d.boss ? .1 : impact?.knockback ?? (impact?.heavy ? .51 : .24);
+      const dx=(e.x-p.x)*impulse/gap/3, dz=(e.z-p.z)*impulse/gap/3;
+      for(let i=0;i<3;i++) this.move(e,dx,dz,.24);
+      return;
+    }
+    r.kills++; this.addXP(d.xp);
+    this.log(d.name+' fell.', d.boss?'gold':'plain');
+    if (d.boss) this.addLoot({id:'light'},e.x,e.z);
+    else if (this.rng()<.39) this.addLoot(lootRoll(this.rng,r.depth),e.x,e.z);
+  }
+  addXP(xp) {
+    const r=this.run,p=this.p;
+    r.xp+=xp;
+    while (r.xp>=this.nextLevel()) {
+      r.xp-=this.nextLevel();
+      r.level++; p.maxHp+=7; p.hp=Math.min(p.maxHp,p.hp+18); p.strength+=1;
+      this.log('You reached level '+r.level+'.','gold');
+      this.sound('level'); this.visual('burst',p.x,p.z,'#e8c487');
+    }
+  }
+  nextLevel() { return Math.round(28 + (this.run.level-1)*17 + (this.run.level-1)**1.3*2); }
+  damagePlayer(raw,cause,bypass=false,trait=null) {
+    const p=this.p,r=this.run;
+    if (this.phase!=='playing' || !bypass && (this.dodge.remaining || r.clock<this.hurtUntil)) return false;
+    const armor=this.gear('armor');
+    const guard=(ITEMS[armor?.id] ?? EMPTY_ARMOR).guard+(armor?.bonus ?? 0)+(this.passive('guard') ? 2 : 0);
+    const damage=Math.max(1,Math.round(raw*this.mode.harm-(bypass ? 0 : guard)));
+    p.hp=Math.max(0,p.hp-damage);
+    p.lastHit=r.clock;
+    if (!bypass) this.hurtUntil=r.clock+.37;
+    this.sound('hurt'); this.visual('hurt',p.x,p.z,'#ff644c');
+    if (trait==='poison') this.buff(p,'poison',5);
+    if (trait==='weak' && !this.passive('sustain')) p.weak=Math.min(6,p.weak+1);
+    if (trait==='rust' && armor && !armor.sealed && !this.passive('rust') && this.rng()<.27 && armor.bonus>-3) {
+      armor.bonus--; this.log('Your armor corrodes.','warn');
+    }
+    if (!p.hp) this.finish(false,cause);
+    return true;
+  }
+  updateFoe(e,dt) {
+    const p=this.p,f=this.floor,d=FOES[e.kind],time=this.run.clock;
+    if (this.status(e,'poison') && time>=(e.poisonAt??0)) {
+      e.poisonAt=time+.63;
+      this.damageFoe(e,2+Math.floor(this.run.level*.33),{dot:true});
+      if (e.hp<=0) return;
+    }
+    if (this.status(e,'hold')) { e.wind=0; return; }
+    const gap=dist(e,p);
+    const line=gap<14 && visible(f,e.x,e.z,p.x,p.z);
+    const trait=this.status(e,'null') ? null : d.trait;
+    const awareness=this.passive('stealth')?3.4:this.passive('alarm')?12:6.7;
+    if (line && gap<awareness*this.mode.awareness) e.alert=true;
+    if (!e.alert) return;
+    let angle=Math.atan2(p.x-e.x,p.z-e.z);
+    if (e.wind) {
+      if (time<e.wind) return;
+      e.wind=0; e.cooldown=time+(d.boss?1.12:1.22)*this.mode.recovery;
+      if (d.range) {
+        if (line) this.shoot(e,e.angle,d.damage,d.range+3,'enemy',d.id);
+      } else if (d.boss && e.pulse) {
+        for(let i=0;i<10;i++) this.shoot(e,i*Math.PI/5,d.damage*.76,8,'enemy','boss');
+        this.visual('burst',e.x,e.z,d.color);
+      } else if (gap<d.reach+.37 && line) this.damagePlayer(d.damage,d.name,false,trait);
+      return;
+    }
+    const retreat=this.status(e,'fear'), muddle=this.status(e,'muddle');
+    const reach=d.range ?? d.reach;
+    if ((line && gap<reach && !retreat && !muddle || d.boss && gap<9 && line) && e.cooldown<time) {
+      e.angle=angle; e.wind=time+d.wind; e.pulse=d.boss && gap>reach;
+      return;
+    }
+    if (line && gap<reach*.82 && !retreat && !muddle) return;
+    if (!line && this.field) {
+      let x=Math.round(e.x),z=Math.round(e.z),best=this.field[tile(x,z)],target=null;
+      if (best<0 || best>70) return;
+      for(const [a,b] of COMPASS) {
+        const score=this.field[tile(x+a,z+b)];
+        if(score>=0 && score<best) { best=score;target={x:x+a,z:z+b}; }
+      }
+      if (!target) return;
+      angle=Math.atan2(target.x-e.x,target.z-e.z);
+    }
+    if (retreat) angle+=Math.PI;
+    if (muddle) angle+=Math.sin(time*7+e.id)*2.83;
+    e.angle=angle;
+    const slow=this.status(e,'slow')?.44:1, fast=this.status(e,'fast')?1.6:1;
+    const pace=d.speed*slow*fast*dt;
+    this.move(e,Math.sin(angle)*pace,Math.cos(angle)*pace,d.boss?.38:.23);
+  }
+  finish(win,cause='') {
+    if (this.phase!=='playing') return;
+    this.phase=win?'won':'lost';
+    this.sound(win?'level':'death');
+    const r=this.run;
+    const score=r.deepest*120+r.kills*22+r.gold+(win?1800:0);
+    this.emit('end',{win,cause,score,depth:r.deepest,kills:r.kills,time:Math.round(r.clock),gold:r.gold,seed:r.seed,mode:r.difficulty});
+  }
+  blink() {
+    const rooms=this.floor.rooms.filter(room=>Math.hypot(room.cx-this.p.x,room.cz-this.p.z)>5);
+    const safe=rooms.filter(room=>!this.floor.enemies.some(e=>e.hp>0 && Math.hypot(room.cx-e.x,room.cz-e.z)<1.5));
+    const room=(safe.length?safe:rooms)[Math.floor(this.rng()*(safe.length||rooms.length))];
+    if (!room) return;
+    this.visual('burst',this.p.x,this.p.z,'#a48cf1'); this.p.x=room.cx; this.p.z=room.cz;
+    this.visual('burst',this.p.x,this.p.z,'#a48cf1');
+  }
+  use(uid, aim) {
+    const r=this.run,p=this.p,item=bagItem(r,uid);
+    if (!item || this.phase!=='playing' || this.status(p,'sleep')) return false;
+    const d=ITEMS[item.id];
+    if (['weapon','armor','ring'].includes(d.type)) {
+      const old=this.gear(d.type);
+      if (old?.cursed) { this.log('A curse binds your '+ITEMS[old.id].name+'.','warn'); return false; }
+      r.equipment[d.type]=old===item ? null : uid;
+      if (d.type==='weapon') {
+        this.clearCombatInput();
+        this.combat.move=null;
+        this.combat.combo=0;
+      }
+      if (old!==item) { r.known[item.id]=true; item.appraised=true; }
+      this.log((old===item?'Removed ':'Equipped ')+d.name+'.',item.cursed?'warn':'plain');
+      this.sound('pick'); return true;
+    }
+    if (d.type==='wand' && item.charges<=0) { this.log('The rod has no charges.','warn'); return false; }
+    r.known[item.id]=true; item.appraised=true;
+    if (d.type==='food') {
+      p.food=Math.min(100,p.food+d.nutrition);
+      if (d.id==='fruit') p.hp=Math.min(p.maxHp,p.hp+5);
+      this.sound('pick');
+    } else {
+      this.sound('magic');
+      this.visual('burst',p.x,p.z,d.tint);
+      this.applyMagic(d,aim);
+    }
+    if (d.type==='wand') item.charges--;
+    else spendItem(r,item);
+    this.log('Used '+d.name+'.');
+    this.emit('update');
+    return true;
+  }
+  drop(uid) {
+    const item=bagItem(this.run,uid);
+    if (!item) return;
+    if (item.cursed && Object.values(this.run.equipment).includes(uid)) { this.log('The cursed item will not come off.','warn'); return; }
+    if (this.run.equipment.weapon===uid) {
+      this.clearCombatInput();
+      this.combat.move=null;
+      this.combat.combo=0;
+    }
+    removeItem(this.run,item);
+    this.addLoot({...item,delayUntil:this.run.clock+2},this.p.x,this.p.z);
+    this.log('Dropped '+itemPresentation(this.run,item).name+'.');
+  }
+  applyMagic(d,aim) {
+    const r=this.run,p=this.p,f=this.floor;
+    const near=(range=6) => f.enemies.filter(e=>e.hp>0 && dist(e,p)<range && visible(f,p.x,p.z,e.x,e.z));
+    const direction=()=>this.chooseAim(aim,9);
+    const target=()=>{
+      const angle=direction(), dx=Math.sin(angle), dz=Math.cos(angle);
+      return near(9).filter(e=>((e.x-p.x)*dx+(e.z-p.z)*dz)/Math.max(.01,dist(e,p))>.75)
+        .sort((a,b)=>dist(a,p)-dist(b,p))[0];
+    };
+    const touch=(fn)=>{ const e=target(); if(e) fn(e); else this.log('The magic finds no target.'); };
+    const heal=(n)=>{p.hp=Math.min(p.maxHp,p.hp+n);};
+    const gear=(slot,fn)=>{const item=this.gear(slot); if(item) fn(item); else this.log('Nothing is equipped in that slot.');};
+    if (ID_GROUPS[d.id]) {
+      for (const item of r.bag.filter(i=>ID_GROUPS[d.id].includes(ITEMS[i.id].type))) { r.known[item.id]=true; item.appraised=true; }
+      return;
+    }
+    switch(d.id) {
+      case 'muddle': this.buff(p,'muddle',6); break;
+      case 'visions': this.buff(p,'visions',12); break;
+      case 'poison': this.buff(p,'poison',10); if(!this.passive('sustain')) p.weak=Math.min(6,p.weak+2); break;
+      case 'might': p.strength+=2; break;
+      case 'truesight': this.buff(p,'truesight',45); f.traps.forEach(t=>{t.revealed=true;}); break;
+      case 'heal': heal(25); p.fx.blind=0; break;
+      case 'senseFoes': f.mapFlags.foes=true; break;
+      case 'senseLoot': f.mapFlags.loot=true; break;
+      case 'rank': this.addXP(this.nextLevel()-r.xp); break;
+      case 'greaterHeal': heal(48); p.fx.blind=p.fx.poison=p.fx.muddle=0; break;
+      case 'haste': this.buff(p,'haste',18); break;
+      case 'restore': p.weak=0; p.fx.poison=0; break;
+      case 'blind': this.buff(p,'blind',10); break;
+      case 'float': this.buff(p,'float',18); break;
+      case 'bewilder': near().forEach(e=>this.buff(e,'muddle',8)); break;
+      case 'map': f.seen=f.grid.slice(); break;
+      case 'hold': near().forEach(e=>this.buff(e,'hold',5)); break;
+      case 'slumber': this.buff(p,'sleep',4); break;
+      case 'forgeArmor': gear('armor',i=>{i.bonus++;i.cursed=false;i.appraised=true;}); break;
+      case 'fear': near().forEach(e=>this.buff(e,'fear',7)); break;
+      case 'senseFood': f.mapFlags.food=true; break;
+      case 'blink': this.blink(); break;
+      case 'forgeWeapon': gear('weapon',i=>{i.bonus++;i.cursed=false;i.appraised=true;}); break;
+      case 'summon': {
+        const spot=COMPASS.map(([x,z])=>({x:Math.round(p.x)+x*2,z:Math.round(p.z)+z*2}))
+          .find(v=>clearAt(f,v.x,v.z) && !f.enemies.some(e=>e.hp>0&&dist(e,v)<.64));
+        if (spot) { const e=spawnFoe(Math.min(7,r.depth-1),spot,r.depth,f.nextId++);e.alert=true;f.enemies.push(e); }
+        else this.log('The passage is too narrow for a summoning.');
+        break;
+      }
+      case 'cleanse': r.bag.forEach(i=>{i.cursed=false;}); break;
+      case 'alarm': f.enemies.forEach(e=>{e.alert=true;}); break;
+      case 'sealArmor': gear('armor',i=>{i.sealed=true;i.appraised=true;}); break;
+      case 'lamp': this.buff(p,'lamp',32); reveal(f,p.x,p.z,11); break;
+      case 'vanish': touch(e=>this.buff(e,'invisible',15)); break;
+      case 'shock': this.shoot(p,direction(),23,10,'player','shock',3); break;
+      case 'fire': this.shoot(p,direction(),30,9,'player','fire'); break;
+      case 'ice': this.shoot(p,direction(),20,9,'player','ice'); break;
+      case 'change': touch(e=>{
+        if (FOES[e.kind].boss) { this.log('The Warden resists transformation.'); return; }
+        const kind=(e.kind+1+Math.floor(this.rng()*7))%8;
+        Object.assign(e,spawnFoe(kind,e,r.depth,e.id),{alert:true});
+      }); break;
+      case 'bolt': this.shoot(p,direction(),20,11,'player','bolt'); break;
+      case 'speedFoe': touch(e=>this.buff(e,'fast',10)); break;
+      case 'slowFoe': touch(e=>this.buff(e,'slow',10)); break;
+      case 'drain': {
+        const targets=near(5);
+        if(targets.length) {
+          targets.forEach(e=>this.damageFoe(e,Math.max(14,e.hp*.41)));
+          if (p.hp>1) p.hp=Math.max(1,p.hp-8);
+        }
+        break;
+      }
+      case 'dud': this.log('The rod emits only a dull click.'); break;
+      case 'send': touch(e=>{
+        if (FOES[e.kind].boss) { this.log('The Warden resists displacement.'); return; }
+        const far=f.rooms.find(room=>Math.hypot(p.x-room.cx,p.z-room.cz)>17);
+        if(far) { e.x=far.cx;e.z=far.cz;e.alert=false;e.wind=0; }
+      }); break;
+      case 'pull': touch(e=>{
+        const gap=Math.max(.01,dist(e,p)), x=p.x+(e.x-p.x)/gap*1.4,z=p.z+(e.z-p.z)/gap*1.4;
+        if(clearAt(f,x,z,.29)) {e.x=x;e.z=z;e.wind=0;}
+      }); break;
+      case 'nullify': touch(e=>{this.buff(e,'null',24);e.fx.invisible=0;this.damageFoe(e,9);}); break;
+    }
+  }
+}
