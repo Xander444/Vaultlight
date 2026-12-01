@@ -113,6 +113,30 @@ function crescent(v, edge) {
   geometry.setIndex(faces);
   return new T.Mesh(geometry,lightPaint(edge ? '#fff4dc' : v.tint,edge ? .93 : .69));
 }
+function attackArea(attack, outline=false) {
+  const points=[];
+  if(attack.shape==='lane'){
+    points.push([-attack.width,0],[attack.width,0],[attack.width,attack.range],[-attack.width,attack.range]);
+  } else {
+    const sector=attack.shape==='cone';
+    if(sector) points.push([0,0]);
+    const steps=sector?22:40, half=sector?attack.half:Math.PI;
+    for(let i=0;i<steps+(sector?1:0);i++){
+      const a=-half+2*half*i/steps;
+      points.push([Math.sin(a)*attack.range,Math.cos(a)*attack.range]);
+    }
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(points.flatMap(([x,z])=>[x,0,z]),3));
+  if(outline) return new T.LineLoop(geometry,new T.LineBasicMaterial({
+    color:attack.tint,transparent:true,opacity:.8,depthWrite:false,toneMapped:false
+  }));
+  const indices=[];
+  for(let i=1;i<points.length-1;i++) indices.push(0,i,i+1);
+  geometry.setIndex(indices);
+  return new T.Mesh(geometry,lightPaint(attack.tint,.28));
+}
+
 export function buildWeaponModel(id) {
   const g=new T.Group(), steel='#a5c4cc', trim='#d8ac6e', timber='#875c39';
   const shaft=(x,z,length,diameter,color=timber)=>
@@ -288,6 +312,8 @@ export class VaultScene {
     this.box=new ResizeObserver(()=>this.resize());this.box.observe(canvas);
     this.lastFloor=null;this.fx=[];this.foes=new Map();this.loot=new Map();this.bolts=new Map();this.props=new Map();this.torches=[];
     this.shake=0;this.visualClock=0;
+    this.numbers=[];this.floatPoint=new T.Vector3();
+    this.textLayer=canvas.parentElement.querySelector('#combat-text');
     this.resize();
   }
   resize() {
@@ -309,6 +335,8 @@ export class VaultScene {
   }
   setFloor(f, game) {
     if(this.group) {this.scene.remove(this.group);destroy(this.group,this.shared);}
+    for(const number of this.numbers) number.el.remove();
+    this.numbers=[];
     this.lastFloor=f;this.group=new T.Group();this.scene.add(this.group);
     this.fx=[];this.foes.clear();this.loot.clear();this.bolts.clear();this.props.clear();this.torches=[];
     const r=random(game.run.seed+f.depth*527), theme=THEMES[Math.floor((f.depth-1)/2)];
@@ -410,6 +438,21 @@ export class VaultScene {
   }
   burst(v) {
     if(!this.group) return;
+    if(v.name==='damageNumber') {this.floatDamage(v);return;}
+    if(v.name==='vanquish'||v.name==='spellImpact'||v.name==='wardenPhase'||v.name==='dashLaunch'){
+      this.energyBurst(v);return;
+    }
+    if(v.name==='enemyImpact'){
+      if(v.shape==='lane'){
+        v={...v,name:'rift'};
+      } else {
+        const area=attackArea(v);
+        area.position.set(v.x,.075,v.z);
+        area.rotation.y=v.angle;
+        this.addEffect(area,.26,t=>{area.material.opacity=.65*(1-t)**1.5;});
+        return;
+      }
+    }
     if(v.name==='blade') {this.bladeEffect(v);return;}
     if(v.name==='cinder') {
       const embers=crescent(v,false);
@@ -451,6 +494,82 @@ export class VaultScene {
     this.group.add(root);
     this.fx.push({root,age:0,life,update});
   }
+  floatDamage(v) {
+    if(!this.textLayer) return;
+    const el=document.createElement('span');
+    el.className='damage-number'+(v.player?' player':'')+(v.heavy?' heavy':'');
+    el.style.setProperty('--damage-color',v.tint);
+    el.textContent=String(v.amount);
+    this.textLayer.append(el);
+    this.numbers.push({el,x:v.x,z:v.z,y:v.elite?1.6:1.1,age:0,offset:(this.numbers.length%3-1)*14});
+    if(this.numbers.length>32) this.numbers.shift().el.remove();
+  }
+  updateDamageNumbers(dt) {
+    const width=this.canvas.clientWidth,height=this.canvas.clientHeight;
+    for(let i=this.numbers.length-1;i>=0;i--){
+      const n=this.numbers[i];
+      n.age+=dt;
+      if(n.age>.7){n.el.remove();this.numbers.splice(i,1);continue;}
+      const rise=this.lowMotion?0:n.age*1.42;
+      const p=this.floatPoint.set(n.x,n.y+rise,n.z).project(this.camera);
+      n.el.style.opacity=String(Math.min(1,(.7-n.age)*4.1));
+      n.el.style.transform='translate('+((p.x+1)*width*.5+n.offset)+'px,'+((1-p.y)*height*.5)+'px) translate(-50%,-100%)';
+    }
+  }
+  updateTelegraph(model,attack,shown,time) {
+    if(model.warning && (!attack||attack!==model.warning.attack)){
+      this.group.remove(model.warning.group);
+      destroy(model.warning.group,this.shared);
+      model.warning=null;
+    }
+    if(!attack||!shown){
+      if(model.warning) model.warning.group.visible=false;
+      return;
+    }
+    if(!model.warning){
+      const group=new T.Group(),fill=attackArea(attack),line=attackArea(attack,true);
+      line.position.y=.008;
+      group.position.set(attack.x,.045,attack.z);
+      group.rotation.y=attack.angle;
+      group.add(fill,line);
+      this.group.add(group);
+      model.warning={group,fill,line,attack};
+    }
+    const {group,fill,line}=model.warning;
+    const progress=clamp((time-attack.started)/(attack.release-attack.started),0,1);
+    group.visible=true;
+    fill.material.opacity=.14+progress*.32;
+    line.material.opacity=.52+progress*.42;
+    const reach=this.lowMotion?1:.18+.82*progress;
+    fill.scale.set(attack.shape==='lane'?1:reach,1,reach);
+  }
+  energyBurst(v) {
+    const group=new T.Group();
+    group.position.set(v.x,.12,v.z);
+    const outline=discMesh(ring,v.tint,.8);
+    group.add(outline);
+    const paint=lightPaint(v.tint,.72);
+    const fragments=[];
+    const count=this.lowMotion?0:v.heavy?13:v.name==='dashLaunch'?5:8;
+    for(let i=0;i<count;i++){
+      const angle=(v.angle??0)+i*2.39996, speed=.7+(i%4)*.29;
+      const shard=shape(group,gem,paint,0,0,0,.09,.15,.37,0,angle,0);
+      fragments.push({angle,speed,shard});
+    }
+    const size=v.range??(v.heavy?2.15:v.name==='dashLaunch'?.9:1.15);
+    if(v.name==='wardenPhase'&&!this.lowMotion) this.shake=Math.max(this.shake,.2);
+    this.addEffect(group,v.name==='wardenPhase'?.62:.38,t=>{
+      outline.material.opacity=.8*(1-t)**1.5;
+      outline.scale.setScalar(.24+size*t);
+      paint.opacity=.76*(1-t);
+      for(const {angle,speed,shard} of fragments){
+        const radius=(.15+t*size)*speed;
+        shard.position.set(Math.sin(angle)*radius,Math.sin(t*Math.PI)*(.25+speed*.17),Math.cos(angle)*radius);
+        shard.rotation.x=t*3;
+        shard.scale.z=.34*(1-t)+.065;
+      }
+    });
+  }
   bladeEffect(v) {
     const g=new T.Group();g.position.set(v.x,0,v.z);
     const body=crescent(v,false), rim=crescent(v,true);
@@ -469,10 +588,10 @@ export class VaultScene {
     const g=new T.Group();g.position.set(v.x,.66,v.z);
     const light=lightPaint('#fff1c8',.92), colored=lightPaint(v.tint,.77);
     const core=shape(g,gem,light,0,0,0,.45,.49,.45);
-    const count=this.lowMotion ? 0 : v.heavy ? 7 : 4;
+    const count=this.lowMotion ? 0 : v.heavy ? 14 : 8;
     const sparks=[];
     for(let i=0;i<count;i++){
-      const angle=v.angle+(i/count)*Math.PI*2, radius=.28+(i%3)*.13;
+      const angle=v.angle+i*2.39996, radius=.23+(i%4)*.115;
       const spark=shape(g,gem,i%2?light:colored,0,0,0,.065,.092,.5,0,angle,0);
       sparks.push({spark,angle,radius});
     }
@@ -607,6 +726,7 @@ export class VaultScene {
     for(const e of f.enemies) {
       let model=this.foes.get(e.id);
       if(model && (model.kind!==e.kind || e.hp<=0)) {
+        this.updateTelegraph(model,null,false,t);
         this.group.remove(model.g);destroy(model.g,this.shared);this.foes.delete(e.id);model=null;
       }
       if(e.hp<=0) continue;
@@ -615,18 +735,13 @@ export class VaultScene {
         model=character(false,d.color,e.kind);model.kind=e.kind;
         model.g.scale.setScalar(d.size??1);
         const shadow=new T.Mesh(this.shadowGeo,this.shadow);shadow.rotation.x=-Math.PI/2;shadow.position.y=.02;shadow.scale.set(1.13,1.13,1);model.g.add(shadow);
-        model.warn=discMesh(ring,'#eb624a',.76);model.warn.position.y=.038;model.g.add(model.warn);
         this.foes.set(e.id,model);this.group.add(model.g);
       }
       const playerDist=dist(e,p);
       model.g.visible=game.foeVisible(e) && playerDist<vision+1 && visible(f,p.x,p.z,e.x,e.z);
+      this.updateTelegraph(model,e.attack??e.afterVolley,playerDist<vision+1&&visible(f,p.x,p.z,e.x,e.z),t);
       if(!model.g.visible) continue;
       model.g.position.set(e.x,0,e.z);model.body.rotation.y=e.angle;
-      model.warn.visible=e.wind>t;
-      if(model.warn.visible){
-        model.warn.scale.setScalar(d.boss && e.pulse?2.1:1.03+Math.sin(t*18)*.11);
-        model.warn.material.opacity=.58+Math.sin(t*22)*.26;
-      }
       model.body.position.y=(d.range || d.id==='moth'?.13:0)*Math.sin(t*6+e.id)+(e.hitUntil>t?.056:0);
       if(model.pieces.leftLeg){
         const gait=e.alert && !e.wind ? Math.sin(t*10+e.id)*.26:0;
@@ -656,22 +771,35 @@ export class VaultScene {
     }
     const active=new Set();
     for(const s of game.shots){
-      active.add(s.id);let m=this.bolts.get(s.id);
+      active.add(s.id);
+      let m=this.bolts.get(s.id);
       const isDisc=s.kind==='disc'||s.kind==='returning';
       if(!m){
-        m=new T.Mesh(isDisc?ring:shotGeo,lightPaint(lineColors[s.kind]??'#f4c786',.93));
-        this.bolts.set(s.id,m);this.group.add(m);
+        const tint=lineColors[s.kind]??'#f4c786';
+        m=new T.Group();
+        const core=new T.Mesh(isDisc?ring:shotGeo,lightPaint(tint,.94));
+        const stretched=['arrow','needle','pin','venom'].includes(s.kind);
+        if(isDisc){core.rotation.x=-Math.PI/2;core.scale.set(.22,.17,.2);}
+        else {
+          core.scale.set(.59,.59,stretched?3.05:2.1);
+          if(!this.lowMotion) shape(m,gem,lightPaint(tint,.48),0,0,-.25,.1,.13,stretched?.86:.63);
+        }
+        m.add(core);
+        this.bolts.set(s.id,m);
+        this.group.add(m);
       }
       m.position.set(s.x,.48,s.z);
-      if(isDisc){m.rotation.set(-Math.PI/2,t*16,0,'YXZ');m.scale.set(.22,.17,.2);}
-      else {m.rotation.y=s.angle;m.scale.set(.59,.59,['arrow','needle','pin','venom'].includes(s.kind)?3.05:2.1);}
+      m.rotation.y=isDisc?t*16:s.angle;
     }
-    for(const [id,m] of this.bolts) if(!active.has(id)) {this.bolts.delete(id);this.group.remove(m);m.material.dispose();}
+    for(const [id,m] of this.bolts) if(!active.has(id)) {
+      this.bolts.delete(id);this.group.remove(m);destroy(m,this.shared);
+    }
     for(let i=this.fx.length-1;i>=0;i--){
       const f=this.fx[i];f.age+=dt;const ratio=f.age/f.life;
       if(ratio>=1){this.fx.splice(i,1);this.group.remove(f.root);destroy(f.root,this.shared);continue;}
       f.update(ratio);
     }
+    this.updateDamageNumbers(dt);
     this.renderer.render(this.scene,this.camera);
   }
 }

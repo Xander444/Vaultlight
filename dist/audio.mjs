@@ -7,6 +7,8 @@ const NOTES = {
   blade:[.115,'triangle',[278,452,123]], cleave:[.19,'sawtooth',[208,116,63]],
   dashCut:[.14,'triangle',[580,315,160]], sweep:[.24,'sawtooth',[118,245,104,72]],
   charge:[.29,'sine',[155,212,263]], chargeReady:[.2,'triangle',[390,540,710]],
+  enemyWindup:[.19,'triangle',[137,175,227]], enemyImpact:[.25,'triangle',[151,83,45]],
+  wardenPhase:[.56,'sawtooth',[98,142,192,176,61]],
   bladeHit:[.12,'square',[125,74,48]], heavyHit:[.22,'triangle',[108,66,40]]
 };
 export class Soundscape {

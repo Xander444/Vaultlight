@@ -369,3 +369,11 @@ dialog::backdrop{background:#080807bb;backdrop-filter:blur(3px)}
   .relic-card{min-height:0;display:grid;grid-template-columns:auto 1fr;align-items:center}
   .relic-card>span:last-child{grid-column:2}
 }
+
+.combat-text{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
+.damage-number{position:absolute;top:0;left:0;color:var(--damage-color,#ffe0a6);font:800 clamp(.9rem,1.4vw,1.35rem)/1 var(--sans);font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000,1px 1px 1px #24170e;white-space:nowrap;will-change:transform,opacity}
+.damage-number.heavy{font-size:clamp(1.15rem,2vw,1.75rem);text-shadow:0 2px 4px #000,0 0 10px #ffc38277}
+.damage-number.player{font-style:italic}
+.boss-label{display:flex;align-items:center;justify-content:center;gap:8px}
+.boss-phase{font:700 .69rem var(--sans);color:#ffd2bc;background:#572946;border:1px solid #b6658a;border-radius:3px;padding:2px 5px}
+.boss.enraged .health span{background:linear-gradient(90deg,#ba426d,#f2838b)}

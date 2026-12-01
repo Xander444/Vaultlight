@@ -1,3 +1,4 @@
+import { inAttack, isWardenEnraged, planFoeAttack } from './encounters.mjs';
 import { ITEMS, ITEM_LIST, RELICS, WEAPON_SPECIALS, MYSTERY, APPEARANCES, SINGULAR, FOES, DEPTH, PALETTE } from './catalog.mjs';
 import { WIDTH, HEIGHT, clamp, dist, tile, random, createRun, createFloor, addRelicShrine, changeEscapeRoutes, addItem, bagItem, removeItem, spendItem, lootRoll, spawnFoe, clearAt, visible, distanceField, reveal } from './world.mjs';
 
@@ -16,11 +17,11 @@ const COMBO = ['cut','return','cleave'];
 export const isSword = (id) => id === 'sword' || id === 'greatblade';
 export const MODES = {
   story: { name:'Easy', description:'Extra healing. Foes hit less.',
-    harm:.68, food:.73, power:1.18, recovery:1.14, awareness:.9, dash:1.3, rest:.42, levelHeal:18, drop:.39, patrol:0, pursuit:0 },
+    harm:.68, food:.73, power:1.18, recovery:1.14, awareness:.9, dash:1.3, dashGuard:.17, rest:.42, levelHeal:18, drop:.39, patrol:0, pursuit:0 },
   standard: { name:'Medium', description:'Food runs out faster. Wounds heal slowly.',
-    harm:1.12, food:1.42, power:1, recovery:.95, awareness:1.03, dash:1.43, rest:.21, levelHeal:10, drop:.32, patrol:64, pursuit:1 },
+    harm:1.23, food:1.51, power:1, recovery:.9, awareness:1.09, dash:1.5, dashGuard:.155, rest:.19, levelHeal:10, drop:.32, patrol:64, pursuit:1 },
   hard: { name:'Hard', description:'Scarce supplies. Pursuers punish delay.',
-    harm:1.48, food:1.86, power:1, recovery:.83, awareness:1.17, dash:1.62, rest:.085, levelHeal:6, drop:.23, patrol:42, pursuit:2 }
+    harm:1.61, food:1.96, power:1, recovery:.76, awareness:1.25, dash:1.71, dashGuard:.135, rest:.065, levelHeal:5, drop:.23, patrol:42, pursuit:2 }
 };
 const EFFECTS = {
   muddle:'Confused', visions:'Hallucinating', poison:'Poisoned', truesight:'True sight',
@@ -295,6 +296,7 @@ export class Expedition {
     if (d.charges===2) d.refill=this.mode.dash;
     d.charges--;
     d.remaining=DASH_DURATION;
+    d.guardUntil=this.run.clock+this.mode.dashGuard;
     d.echo=0;
     d.struck=false;
     d.perfect=false;
@@ -307,6 +309,7 @@ export class Expedition {
     c.charge=null;
     c.combo=0;
     c.comboUntil=0;
+    this.visual('dashLaunch',p.x,p.z,'#8ff5d6',{angle:p.angle});
     this.sound('dodge');
   }
   updateCombatInput(input) {
@@ -695,6 +698,7 @@ export class Expedition {
           if (e.hp<=0 || dist(s,e)>(FOES[e.kind].boss?.83:.53) || s.hits.includes(e.id)) continue;
           s.hits.push(e.id);
           this.damageFoe(e,s.power);
+          if(s.kind==='ice'||s.kind==='shock') this.visual('spellImpact',s.x,s.z,s.kind==='ice'?'#8ff2ff':'#b0b1ff',{range:1.1});
           if (s.kind==='ice') this.buff(e,'slow',5);
           if (s.slow) this.buff(e,'slow',s.slow);
           if (s.poison && e.hp>0) {
@@ -703,7 +707,7 @@ export class Expedition {
           }
           if (s.kind==='fire') {
             for(const other of f.enemies) if(other!==e && other.hp>0 && dist(e,other)<2.4) this.damageFoe(other,s.power*.58);
-            this.visual('burst',s.x,s.z,'#f48d53');
+            this.visual('spellImpact',s.x,s.z,'#f48d53',{range:2.4,heavy:true});
           }
           if (!s.returning && --s.pierce<=0) { s.dead=true; break; }
         }
@@ -730,11 +734,19 @@ export class Expedition {
   damageFoe(e, amount, impact=null) {
     if (e.hp<=0) return;
     const d=FOES[e.kind], p=this.p, r=this.run;
-    e.hp-=Math.max(1,Math.round(amount*(.9+this.rng()*.2)));
+    const wasEnraged=d.boss&&isWardenEnraged(e,r.difficulty);
+    const damage=Math.min(e.hp,Math.max(1,Math.round(amount*(.9+this.rng()*.2))));
+    e.hp-=damage;
     e.alert=true; e.hitUntil=r.clock+.18; e.fx.invisible=0;
     if (impact?.blade) this.visual('bladeHit',e.x,e.z,impact.tint,impact);
     else { this.visual('hit',e.x,e.z,d.color); this.sound('hit'); }
+    if (!impact?.dot) this.visual('damageNumber',e.x,e.z,impact?.tint??'#ffe0a6',{amount:damage,heavy:impact?.heavy,elite:d.boss});
     if (e.hp>0) {
+      if (d.boss&&!wasEnraged&&isWardenEnraged(e,r.difficulty)) {
+        this.visual('wardenPhase',e.x,e.z,'#ff83aa',{range:2.9});
+        this.log('The Hollow Warden breaks its seal. Beware the second volley.','warn');
+        this.sound('wardenPhase');
+      }
       if (impact?.dot) return;
       const gap=Math.max(.1,dist(e,p)), impulse=d.boss ? .1 : impact?.knockback ?? (impact?.heavy ? .51 : .24);
       const dx=(e.x-p.x)*impulse/gap/3, dz=(e.z-p.z)*impulse/gap/3;
@@ -746,6 +758,7 @@ export class Expedition {
       p.food=Math.min(100,p.food+7);
       this.log('Grave Tithe restores seven satiety.','gold');
     }
+    this.visual('vanquish',e.x,e.z,d.color,{heavy:d.boss});
     this.log(d.name+' fell.', d.boss?'gold':'plain');
     if (d.boss) this.addLoot({id:'light'},e.x,e.z);
     else if (!e.pursuer && this.rng()<this.mode.drop) this.addLoot(lootRoll(this.rng,r.depth),e.x,e.z);
@@ -764,7 +777,7 @@ export class Expedition {
   damagePlayer(raw,cause,bypass=false,trait=null) {
     const p=this.p,r=this.run;
     if (this.phase!=='playing') return false;
-    if (!bypass && this.dodge.remaining) {
+    if (!bypass && this.dodge.remaining && r.clock<(this.dodge.guardUntil??0)) {
       if (this.hasRelic('lastInch') && !this.dodge.perfect) {
         this.dodge.perfect=true;
         this.buff(p,'lastInch',4);
@@ -781,6 +794,7 @@ export class Expedition {
     p.lastHit=r.clock;
     if (!bypass) this.hurtUntil=r.clock+.37;
     this.sound('hurt'); this.visual('hurt',p.x,p.z,'#ff644c');
+    this.visual('damageNumber',p.x,p.z,'#ff7966',{amount:damage,player:true,heavy:damage>15});
     if (trait==='poison') this.buff(p,'poison',5);
     if (trait==='weak' && !this.passive('sustain')) p.weak=Math.min(6,p.weak+1);
     if (trait==='rust' && armor && !armor.sealed && !this.passive('rust') && this.rng()<.27 && armor.bonus>-3) {
@@ -796,7 +810,11 @@ export class Expedition {
       this.damageFoe(e,2+Math.floor(this.run.level*.33),{dot:true});
       if (e.hp<=0) return;
     }
-    if (this.status(e,'hold')) { e.wind=0; return; }
+    if (e.afterVolley && time>=e.afterVolley.release) {
+      this.fireCrown(e.afterVolley,d,Math.PI/12,12);
+      e.afterVolley=null;
+    }
+    if (this.status(e,'hold')) { e.wind=0; e.attack=null; return; }
     const gap=dist(e,p);
     const line=gap<14 && visible(f,e.x,e.z,p.x,p.z);
     const trait=this.status(e,'null') ? null : d.trait;
@@ -805,20 +823,22 @@ export class Expedition {
     if (!e.alert) return;
     let angle=Math.atan2(p.x-e.x,p.z-e.z);
     if (e.wind) {
-      if (time<e.wind) return;
-      e.wind=0; e.cooldown=time+(d.boss?1.12:1.22)*this.mode.recovery;
-      if (d.range) {
-        if (line) this.shoot(e,e.angle,d.damage,d.range+3,'enemy',d.id);
-      } else if (d.boss && e.pulse) {
-        for(let i=0;i<10;i++) this.shoot(e,i*Math.PI/5,d.damage*.76,8,'enemy','boss');
-        this.visual('burst',e.x,e.z,d.color);
-      } else if (gap<d.reach+.37 && line) this.damagePlayer(d.damage,d.name,false,trait);
+      if (time<e.wind && e.attack) return;
+      const attack=e.attack;
+      e.wind=0;
+      e.attack=null;
+      const frenzy=d.boss&&isWardenEnraged(e,this.run.difficulty);
+      e.cooldown=time+(frenzy?.9:d.boss?1.12:1.22)*this.mode.recovery;
+      if(attack) this.resolveFoeAttack(e,d,attack,trait);
       return;
     }
     const retreat=this.status(e,'fear'), muddle=this.status(e,'muddle');
     const reach=d.range ?? d.reach;
-    if ((line && gap<reach && !retreat && !muddle || d.boss && gap<9 && line) && e.cooldown<time) {
-      e.angle=angle; e.wind=time+d.wind; e.pulse=d.boss && gap>reach;
+    if (line && gap<(d.boss?8.2:reach) && !retreat && !muddle && e.cooldown<time) {
+      e.angle=angle;
+      e.attack=planFoeAttack(e,d,angle,gap,time,this.run.difficulty);
+      e.wind=e.attack.release;
+      if(d.boss || d.id==='knight') this.sound('enemyWindup');
       return;
     }
     if (line && gap<reach*.82 && !retreat && !muddle) return;
@@ -838,6 +858,28 @@ export class Expedition {
     const slow=this.status(e,'slow')?.44:1, fast=this.status(e,'fast')?1.6:1;
     const pace=d.speed*slow*fast*dt;
     this.move(e,Math.sin(angle)*pace,Math.cos(angle)*pace,d.boss?.38:.23);
+  }
+  resolveFoeAttack(e,def,attack,trait) {
+    const p=this.p,f=this.floor;
+    this.visual('enemyImpact',attack.x,attack.z,attack.tint,{shape:attack.shape,angle:attack.angle,range:attack.range,width:attack.width,half:attack.half,heavy:def.boss});
+    if(attack.name==='cast'){
+      this.shoot(attack,attack.angle,def.damage,attack.range,'enemy',def.id);
+      return;
+    }
+    if(attack.name==='crown'){
+      this.fireCrown(attack,def,0,attack.frenzy?12:10);
+      if(attack.frenzy) e.afterVolley={...attack,started:this.run.clock,release:this.run.clock+.33};
+      this.sound('enemyImpact');
+    } else if(def.boss) this.sound('enemyImpact');
+    if(inAttack(attack,p)&&visible(f,attack.x,attack.z,p.x,p.z))
+      this.damagePlayer(def.damage*attack.power,def.name,false,trait);
+  }
+  fireCrown(attack,def,offset,count) {
+    for(let i=0;i<count;i++){
+      const angle=offset+i*Math.PI*2/count;
+      this.shoot(attack,angle,def.damage*.64,8,'enemy','boss');
+    }
+    if(offset) this.visual('spellImpact',attack.x,attack.z,attack.tint,{range:2.3,heavy:true});
   }
   finish(win,cause='') {
     if (this.phase!=='playing') return;

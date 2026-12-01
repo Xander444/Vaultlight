@@ -46,6 +46,12 @@ The Watchman Blade and Gatebreaker chain three attacks when you tap or hold Atta
 
 Touch players have a movement pad and action controls on the dungeon screen. The compendium explains all 81 items. Opening a menu pauses the expedition. Difficulty, seed, sound, and aim assist are in Settings.
 
+## Combat in v1.4
+
+Enemy windups show the shape of the incoming attack on the floor. Step out of the marked cone or lane, or time your dash around the moment it strikes. On Medium and Hard, the Hollow Warden gains a second, staggered projectile volley when enraged. Hard shortens the invulnerable portion of each dash and lowers the amount healed when you level up.
+
+Weapon hits show damage numbers. Dashes, spell impacts, and enemy defeats have distinct effects. The game follows your browser's reduced-motion preference.
+
 ## Relics and the ascent
 
 Shrines near the arrival stairs on floors 2, 4, and 6 offer three relics. Choose one at each shrine. A relic stays with you for that expedition, including when you save and continue.

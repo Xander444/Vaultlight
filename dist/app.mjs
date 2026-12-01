@@ -1,3 +1,4 @@
+import { isWardenEnraged } from './encounters.mjs';
 import { ART, ITEMS, ITEM_LIST, RELICS, WEAPON_SPECIALS, CATEGORIES, FOES, THEMES, DEPTH } from './catalog.mjs';
 import { BAG_LIMIT, bagItem, clamp, dist } from './world.mjs';
 import { Expedition, itemPresentation, MODES } from './game.mjs';
@@ -163,7 +164,7 @@ const game=new Expedition((event,value)=>{
   if(event==='vfx'){
     if(value.name==='hurt'){
       const el=$('#damage');el.classList.remove('flare');void el.offsetWidth;el.classList.add('flare');
-    } else if(!lowMotion || ['swing','blade','bladeHit','chargeReady','shockwave','rift','cinder'].includes(value.name)) scene?.burst(value);
+    } else if(!lowMotion || ['swing','blade','bladeHit','chargeReady','shockwave','rift','cinder','enemyImpact','spellImpact','wardenPhase','damageNumber'].includes(value.name)) scene?.burst(value);
   }
   if(event==='relic' && value.length) openModal('relic',value);
   if(event==='end') showEnd(value);
@@ -345,7 +346,12 @@ function renderHUD() {
   if(near) $('span',interact).textContent=near.label;
   const boss=game.floor.enemies.find(e=>FOES[e.kind].boss && e.hp>0 && e.alert && dist(e,p)<10);
   $('#boss').hidden=!boss;
-  if(boss) $('#boss-meter').style.width=boss.hp/boss.maxHp*100+'%';
+  if(boss){
+    const enraged=isWardenEnraged(boss,r.difficulty);
+    $('#boss-phase').hidden=!enraged;
+    $('#boss').classList.toggle('enraged',enraged);
+    $('#boss-meter').style.width=boss.hp/boss.maxHp*100+'%';
+  }
 }
 function help() {
   const k=(labels)=>labels.map(l=>'<kbd>'+esc(l)+'</kbd>').join(' ');
@@ -357,7 +363,7 @@ function help() {
   ];
   return '<p>Descend eight procedural floors, defeat the Hollow Warden, pick up the Vaultlight, then climb back to the stairs where you entered.</p><div class="control-list">'+
     controls.map(([a,b])=>'<div><span>'+a+'</span><span>'+b+'</span></div>').join('')+
-    '</div><p>Purple shrines on floors 2, 4, and 6 offer a choice of one relic. On the ascent, green map tiles mark opened passages and red ones mark sealed routes.</p><p style="margin-top:8px">With a sword equipped, tap or hold Attack for a three-hit combo. Attack as you dash for a dash strike. Each weapon has a chargeable ability. Check the pack for details.</p><p style="margin-top:8px">Walk over loot to collect it. Equip gear and assign quick slots from the pack. Watch for red attack circles and eat before your satiety runs out.</p><p class="muted" style="margin-top:8px">On touchscreens, the movement pad and action buttons appear inside the dungeon. Menus pause the action.</p>'+
+    '</div><p>Purple shrines on floors 2, 4, and 6 offer a choice of one relic. On the ascent, green map tiles mark opened passages and red ones mark sealed routes.</p><p style="margin-top:8px">With a sword equipped, tap or hold Attack for a three-hit combo. Attack as you dash for a dash strike. Each weapon has a chargeable ability. Check the pack for details.</p><p style="margin-top:8px">Walk over loot to collect it. Equip gear and assign quick slots from the pack. Watch for red attack zones and eat before your satiety runs out.</p><p class="muted" style="margin-top:8px">On touchscreens, the movement pad and action buttons appear inside the dungeon. Menus pause the action.</p>'+
     (helpFromPause?'<div class="dialog-buttons"><button class="secondary" data-dialog="pause">Back to pause menu</button></div>':'');
 }
 function openModal(name, data) {
