@@ -1,6 +1,6 @@
 # Vaultlight
 
-An original, single-player real-time 3D roguelike. Explore eight floors, defeat the Hollow Warden, recover the Vaultlight, and climb back to the surface. Enemies and loot vary by seed. An expedition has one life. Saving pauses the current expedition, and death closes it.
+An original, single-player real-time 3D roguelike. Explore 30 floors, defeat six guardians, recover the Vaultlight, and climb back to the surface. Enemies and loot vary by seed. An expedition has one life. Saving pauses the current expedition, and death closes it.
 
 ## Play and publish
 
@@ -43,8 +43,14 @@ The Watchman Blade and Gatebreaker chain three attacks when you tap or hold Atta
 | Barbed Needles | Venom Fan |
 | Razor Discs | Returning Disc |
 | Ash Pike | Pike Rush |
+| Headsman Axe | Red Harvest leaves a damage-over-time wound |
+| Ivory Rapier | Silver Feint slips through strikes and rewards backstabs |
+| Ironwind Crossbow | Thunderhead launches an explosive broadhead |
+| Pale Sickle | Hook and Reap pulls and slows enemies |
+| Sunken Halberd | Bulwark pushes enemies back and briefly reduces incoming damage |
+| Ashcord Sling | Stoneburst fires a fan of piercing stones |
 
-Touch players have a movement pad and action controls on the dungeon screen. The compendium explains all 81 items. Opening a menu pauses the expedition. Difficulty, seed, sound, and aim assist are in Settings.
+Touch players have a movement pad and action controls on the dungeon screen. The compendium explains all 87 items. Opening a menu pauses the expedition. Difficulty, seed, sound, and aim assist are in Settings.
 
 ## Combat in v1.4
 
@@ -52,9 +58,15 @@ Enemy windups show the shape of the incoming attack on the floor. Step out of th
 
 Weapon hits show damage numbers. Dashes, spell impacts, and enemy defeats have distinct effects. The game follows your browser's reduced-motion preference.
 
+## Guardians and trading
+
+A guardian seals the stairs on floors 5, 10, 15, 20, and 25. Defeating each guardian unlocks the next floor and leaves an upgraded weapon and supplies. The Hollow Warden guards the Vaultlight on floor 30. With the lantern in hand, the lifts on the guardian floors take you up to the next checkpoint, where you still need to find a route across. In-progress saves from versions 1.3 and 1.4 retain their original eight-floor route.
+
+The Cairn Merchant appears on three seed-specific floors in every new expedition. Buy limited stock and sell unequipped items or entire stacks. Purchases, sales, and the merchant's remaining gold persist when you return.
+
 ## Relics and the ascent
 
-Shrines near the arrival stairs on floors 2, 4, and 6 offer three relics. Choose one at each shrine. A relic stays with you for that expedition, including when you save and continue.
+Regular relic shrines appear on floors 2, 4, 7, 9, 12, 14, 17, 19, 22, 24, 27, and 29. The first five guardians also unlock a shrine. Each offers three of the 20 run-wide upgrades. Relics persist when you save and continue. The HUD and pause menu show the relics you have bound during that expedition.
 
 | Relic | Effect |
 | --- | --- |

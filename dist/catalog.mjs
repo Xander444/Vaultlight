@@ -17,13 +17,19 @@ function add(type, rows) {
 add('weapon', [
   ['hammer', 'Bellwarden Mace', 'A reliable flanged weapon with good reach.', 'mace', { power: 9, rate: .51, range: 1.65 }],
   ['sword', 'Watchman Blade', 'A quick iron blade with a three-hit combo, a dash strike, and a chargeable Ember Sweep.', 'sword', { power: 7, rate: .39, range: 1.67 }],
-  ['bow', 'Yew Recurve', 'Fires broadheads. Without ammunition you can still strike with its stave.', 'bow', { power: 10, rate: .59, range: 8, shot: true }],
-  ['arrow', 'Broadhead Bundle', 'Ammunition for the Yew Recurve. Can also be thrown in a pinch.', 'arrow', { power: 5, rate: .36, range: 4, stack: 8, shot: true, consumable: true, hue: 30 }],
+  ['bow', 'Yew Recurve', 'Fires broadheads. Without ammunition you can still strike with its stave.', 'bow', { power: 10, rate: .59, range: 8, shot: true, ammo: 'arrow' }],
+  ['arrow', 'Broadhead Bundle', 'Ammunition for bows and crossbows. Can also be thrown in a pinch.', 'arrow', { power: 5, rate: .36, range: 4, stack: 8, shot: true, consumable: true, hue: 30 }],
   ['knife', 'Grave Knife', 'A short blade that strikes very quickly.', 'knife', { power: 5, rate: .24, range: 1.35 }],
   ['greatblade', 'Gatebreaker', 'A heavy two-handed sword with a slower combo and a longer dash strike.', 'greatblade', { power: 17, rate: .75, range: 2.13, arc: .22, min: 3 }],
   ['dart', 'Barbed Needles', 'A stack of short-range throwing needles that slows its target.', 'dart', { power: 8, rate: .31, range: 5, stack: 7, shot: true, consumable: true, slow: true }],
   ['disc', 'Razor Discs', 'Throwing discs that can cut through two foes.', 'disc', { power: 12, rate: .4, range: 6, stack: 5, shot: true, consumable: true, pierce: true }],
-  ['spear', 'Ash Pike', 'A long thrusting weapon that keeps opponents farther away.', 'spear', { power: 10, rate: .54, range: 2.65, arc: .75 }]
+  ['spear', 'Ash Pike', 'A long thrusting weapon that keeps opponents farther away.', 'spear', { power: 10, rate: .54, range: 2.65, arc: .75 }],
+  ['axe', 'Headsman Axe', 'A heavy bearded axe. Wide swings cut through groups.', 'axe', { power: 14, rate: .62, range: 1.84, arc:.24, min:2 }],
+  ['rapier', 'Ivory Rapier', 'A light, precise blade built for fast thrusts.', 'rapier', { power: 7, rate: .26, range: 2.02, arc:.73, min:3 }],
+  ['crossbow', 'Ironwind Crossbow', 'A slow-reloading weapon with a piercing shot. Uses broadheads.', 'ironwind', { power: 15, rate: .83, range: 9.3, shot:true, pierce:true, ammo:'arrow', min:5 }],
+  ['sickle', 'Pale Sickle', 'A short crescent blade that can drag foes out of position.', 'sickle', { power: 10, rate: .4, range: 1.64, min:6 }],
+  ['halberd', 'Sunken Halberd', 'A long polearm with a slow, sweeping strike.', 'halberd', { power: 16, rate: .68, range: 2.54, arc:.48, min:9 }],
+  ['sling', 'Ashcord Sling', 'Hurls scavenged stones. Its basic shot needs no item in the pack.', 'sling', { power: 6, rate: .48, range: 5.4, shot:true, projectile:'stone', min:1 }]
 ]);
 export const WEAPON_SPECIALS = {
   hammer: { name:'Bell Toll', description:'Strike the floor to knock back and stagger enemies all around you.',
@@ -43,7 +49,13 @@ export const WEAPON_SPECIALS = {
   disc: { name:'Returning Disc', description:'Throw a disc that flies back to you, cutting enemies on both passes.',
     shape:'shot', tint:'#dbacf9', shot:'returning', returning:true, range:5.4, power:1.18, charge:.34, cooldown:3.8, wind:.08 },
   spear: { name:'Pike Rush', description:'Drive forward behind the pike and push foes out of its path.',
-    shape:'line', tint:'#b3dcee', range:3.15, width:.56, power:1.39, charge:.38, cooldown:3.5, wind:.095, lunge:.84, knockback:.86 }
+    shape:'line', tint:'#b3dcee', range:3.15, width:.56, power:1.39, charge:.38, cooldown:3.5, wind:.095, lunge:.84, knockback:.86 },
+  axe: {name:'Red Harvest', description:'A heavy arc leaves wounds that keep dealing damage.', shape:'arc', tint:'#ff8970', range:2.85, half:1.42, power:1.34, charge:.46, cooldown:3.9, wind:.16, poison:3.2},
+  rapier: {name:'Silver Feint', description:'Slip forward, briefly avoid strikes, and deal extra damage from behind.', shape:'line', tint:'#d0ddff', range:2.3, width:.42, power:1.7, charge:.22, cooldown:2.8, wind:.06, lunge:1.35, guard:.27, backstab:1.65, single:true},
+  crossbow: {name:'Thunderhead', description:'Fire a single broadhead that bursts for splash damage on impact.', shape:'shot', tint:'#ffa968', shot:'fire', range:10.4, power:1.52, charge:.56, cooldown:4.3, wind:.10, ammo:'arrow'},
+  sickle: {name:'Hook and Reap', description:'Drag targets in a broad arc toward you, then leave them slowed.', shape:'arc', tint:'#c9aafa', range:3.35, half:1.5, power:1.32, charge:.34, cooldown:3.4, wind:.10, knockback:-.70, slow:2.1},
+  halberd: {name:'Bulwark', description:'Sweep a wide circle, push foes back, and briefly guard against damage.', shape:'ring', tint:'#f9d48c', range:3.05, power:1.23, charge:.51, cooldown:4.5, wind:.14, knockback:1.04, guard:.75},
+  sling: {name:'Stoneburst', description:'Scatter five piercing stones in a fan.', shape:'shot', tint:'#a9dce2', shot:'stone', range:6.4, power:.93, charge:.38, cooldown:3.3, wind:.07, pierce:2, spread:[-.38,-.19,0,.19,.38]}
 };
 export const RELICS = {
   cinder: {name:'Cinder Wake', glyph:'ember', tint:'#ed9463', description:'Ember Sweep leaves a burning arc for three seconds.'},
@@ -51,7 +63,21 @@ export const RELICS = {
   lastInch: {name:'Last Inch', glyph:'dodge', tint:'#9ddbc4', description:'Dash through an enemy hit to make your next weapon attack 45% stronger for four seconds.'},
   waystone: {name:'Waystone', glyph:'compass', tint:'#a9d6ee', description:'Your map marks stairs, supply altars, and opened shortcuts as soon as you enter a floor.'},
   salt: {name:'Bitter Salt', glyph:'shield', tint:'#d5ccc0', description:'The first trap you trigger on each floor breaks harmlessly.'},
-  tithe: {name:'Grave Tithe', glyph:'food', tint:'#d6ba81', description:'Restore seven satiety for every four enemies you defeat after taking this relic.'}
+  tithe: {name:'Grave Tithe', glyph:'food', tint:'#d6ba81', description:'Restore seven satiety for every four enemies you defeat after taking this relic.'},
+  heart: {name:'Marrow Heart', glyph:'heart', tint:'#eb998b', description:'Gain 18 maximum vitality and heal 18 immediately.'},
+  carapace: {name:'Iron Carapace', glyph:'shield', tint:'#c4d2de', description:'Take two less damage from direct enemy hits.'},
+  edge: {name:'Honed Oath', glyph:'swords', tint:'#ffae7f', description:'Deal 15% more damage with basic weapon attacks.'},
+  focus: {name:'Searing Focus', glyph:'ember', tint:'#eab37e', description:'Deal 20% more damage with charged weapon abilities.'},
+  quicken: {name:'Quickening Knot', glyph:'dodge', tint:'#91d6c0', description:'Weapon abilities charge 22% faster.'},
+  echo: {name:'Echo Coil', glyph:'ember', tint:'#afa6ef', description:'Weapon abilities recover 19% faster.'},
+  stride: {name:'Windstep', glyph:'dodge', tint:'#8dccf2', description:'Dash charges refill 20% faster.'},
+  ration: {name:'Winter Ration', glyph:'food', tint:'#e1c58b', description:'Satiety drains 22% more slowly.'},
+  remedy: {name:'Apothecary Seal', glyph:'heart', tint:'#cde39c', description:'Rose Remedy and Sunroot Elixir heal 30% more.'},
+  quarry: {name:'Hunter’s Eye', glyph:'compass', tint:'#ddcaa0', description:'Your first damaging hit against each enemy is 25% stronger.'},
+  marrow: {name:'Marrow Thread', glyph:'heart', tint:'#d28fba', description:'Recover two vitality whenever you defeat a dungeon foe or boss.'},
+  fleet: {name:'Soft Tread', glyph:'dodge', tint:'#98e6cb', description:'Move 12% faster outside a dash.'},
+  grit: {name:'Vigil Stone', glyph:'shield', tint:'#e0c3a3', description:'Trap damage is reduced by a third.'},
+  resolve: {name:'Torchbearer’s Vow', glyph:'lantern', tint:'#e8ba7d', description:'Deal 18% more weapon damage while carrying the Vaultlight.'}
 };
 add('armor', [
   ['leather', 'Wayfarer Hide', 'Light protection that leaves movement unhindered.', 'leather', { guard: 1, weight: 0 }],
@@ -160,12 +186,26 @@ export const FOES = [
   { id: 'knight', name: 'Chapel Sentry', hp: 53, damage: 12, speed: 1.53, color: '#986c55', xp: 23, reach: 1.64, wind: .62, size: 1.18, trait: 'rust' },
   { id: 'oracle', name: 'Cinder Oracle', hp: 39, damage: 11, speed: 1.47, color: '#c78340', xp: 24, range: 7, wind: .7 },
   { id: 'shade', name: 'Shroud Stalker', hp: 43, damage: 13, speed: 2.73, color: '#7e88ca', xp: 24, reach: 1.33, wind: .37, trait: 'weak' },
-  { id: 'warden', name: 'The Hollow Warden', hp: 186, damage: 16, speed: 1.85, color: '#e2a75e', xp: 82, reach: 2.1, wind: .74, size: 1.65, boss: true }
+  { id: 'warden', name: 'The Hollow Warden', hp: 186, damage: 16, speed: 1.85, color: '#e2a75e', xp: 82, reach: 2.1, wind: .74, size: 1.65, boss: true },
+  { id:'bellkeeper', name:'The Bellkeeper', hp:135, damage:12, speed:1.45, color:'#d2a267', xp:65, reach:2.2, size:1.65, boss:true },
+  { id:'floodmother', name:'The Floodmother', hp:171, damage:13, speed:1.62, color:'#68d7bf', xp:88, reach:2.15, size:1.7, boss:true },
+  { id:'glassbishop', name:'The Glass Bishop', hp:205, damage:14, speed:1.43, color:'#b1a8fa', xp:110, reach:2.2, size:1.65, boss:true },
+  { id:'cinderstag', name:'The Cinder Stag', hp:231, damage:15, speed:2.05, color:'#f07e54', xp:132, reach:2.3, size:1.57, boss:true },
+  { id:'palejudge', name:'The Pale Judge', hp:268, damage:16, speed:1.7, color:'#d5d9cf', xp:154, reach:2.32, size:1.7, boss:true }
 ];
 export const THEMES = [
   { name: 'The Ossuary', stone: '#665b52', floor: '#50504e', light: '#e7a655', haze: '#161711' },
   { name: 'The Weeping Halls', stone: '#536260', floor: '#394748', light: '#86d0bd', haze: '#101c1d' },
   { name: 'The Soot Archive', stone: '#624b48', floor: '#473c45', light: '#e28e68', haze: '#1b131a' },
-  { name: 'The Sepulcher', stone: '#63576d', floor: '#3f3d51', light: '#c2a5f4', haze: '#171522' }
+  { name: 'The Sepulcher', stone: '#63576d', floor: '#3f3d51', light: '#c2a5f4', haze: '#171522' },
+  { name: 'The Pale Court', stone: '#746a58', floor: '#4f4b3f', light: '#dfcea0', haze: '#1b1a15' },
+  { name: 'The Hollow Vault', stone: '#534969', floor: '#34354b', light: '#c189ed', haze: '#161123' }
 ];
-export const DEPTH = 8;
+export const DEPTH = 30;
+export const LEGACY_DEPTH = 8;
+export const BOSS_FLOORS = {5:'bellkeeper',10:'floodmother',15:'glassbishop',20:'cinderstag',25:'palejudge',30:'warden'};
+export const GUARDIAN_ARMS = {5:"axe",10:"rapier",15:"crossbow",20:"sickle",25:"halberd"};
+export const SHRINE_FLOORS = [2,4,7,9,12,14,17,19,22,24,27,29];
+export function themeAt(depth, limit = DEPTH) {
+  return THEMES[Math.floor((depth-1)/(limit===LEGACY_DEPTH?2:5))];
+}

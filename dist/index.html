@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#121313">
-  <meta name="description" content="An original real-time 3D dungeon roguelike. Descend through eight shifting floors, recover the Vaultlight, and find your way home.">
+  <meta name="description" content="An original real-time 3D dungeon roguelike. Descend through 30 shifting floors, recover the Vaultlight, and find your way home.">
   <meta property="og:title" content="Vaultlight">
   <meta property="og:description" content="A real-time dungeon expedition. The light below is your only way home.">
   <meta property="og:type" content="website">
@@ -41,7 +41,7 @@
                 <div class="hero-copy">
                   <p class="hero-kicker">A REAL-TIME DUNGEON ROGUELIKE</p>
                   <h1 id="title">Vaultlight</h1>
-                  <p class="hero-text">Eight floors below, a lantern still burns. Take it from the Hollow Warden and find your way back to daylight.</p>
+                  <p class="hero-text">Descend 30 floors, defeat six guardians, and recover the Vaultlight. Then find your way back to daylight.</p>
                   <div id="landing-difficulty"></div>
                   <p id="continue-detail" class="continue-detail" hidden></p>
                   <div class="hero-actions">
@@ -65,7 +65,7 @@
                     <button class="icon-button" data-dialog="pause" title="Pause (Esc)" aria-label="Pause expedition" data-icon="pause"></button>
                   </div>
                 </div>
-                <div class="boss" id="boss" hidden><div class="boss-label"><b>The Hollow Warden</b><span id="boss-phase" class="boss-phase" hidden>Enraged</span></div><div class="meter health"><span id="boss-meter"></span></div></div>
+                <div class="boss" id="boss" hidden><div class="boss-label"><b id="boss-name">The Hollow Warden</b><span id="boss-phase" class="boss-phase" hidden>Enraged</span></div><div class="meter health"><span id="boss-meter"></span></div></div>
                 <div id="objective" class="objective" hidden><span data-icon="lantern" aria-hidden="true"></span><span>Return to the surface<small id="pursuit-timer" hidden></small></span></div>
                 <div id="special-panel" class="special-panel" hidden>
                   <img id="equipped-art" alt="" draggable="false">
@@ -146,7 +146,7 @@
         <div id="records-content"></div>
       </section>
     </main>
-    <footer><span>VAULTLIGHT <i></i> VERSION 1.4</span><button class="text-button" data-dialog="credits">Credits</button></footer>
+    <footer><span>VAULTLIGHT <i></i> VERSION 2.0</span><button class="text-button" data-dialog="credits">Credits</button></footer>
     <dialog id="modal" aria-labelledby="dialog-title"><div class="dialog-head"><div><p id="dialog-kicker" class="eyebrow"></p><h2 id="dialog-title"></h2></div><button class="icon-button" id="close-modal" aria-label="Close" data-icon="close"></button></div><div id="dialog-body" class="dialog-body"></div></dialog>
     <div id="toast" role="status" aria-live="polite" hidden></div>
   </div>

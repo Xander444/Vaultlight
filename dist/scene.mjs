@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.mjs';
-import { FOES, ITEMS, THEMES, DEPTH } from './catalog.mjs';
+import { FOES, ITEMS, themeAt } from './catalog.mjs';
 import { WIDTH, HEIGHT, clamp, dist, random, tile, visible } from './world.mjs';
 import { SWORD_MOVES, itemPresentation } from './game.mjs';
 
@@ -14,7 +14,7 @@ const warmth = new T.Color('#ffd19c');
 const cast = new T.Color('#87d3ca');
 const tmp = new T.Object3D();
 const lineColors = { arrow:'#e4c58c', needle:'#9ebc87', pin:'#86d2ef', venom:'#b0e06e', disc:'#ead3ae',
-  returning:'#dbacf9', bolt:'#e6c4ff', shock:'#b5d2ff', fire:'#fc7c4a', ice:'#7ee9f2', wisp:'#84e1e0', oracle:'#f1a460', boss:'#e48446' };
+  returning:'#dbacf9', stone:'#b9dbe1', floodmother:'#8ee6d2', glassbishop:'#c8a5ff', bolt:'#e6c4ff', shock:'#b5d2ff', fire:'#fc7c4a', ice:'#7ee9f2', wisp:'#84e1e0', oracle:'#f1a460', boss:'#e48446' };
 const shotGeo = new T.SphereGeometry(.11,7,6);
 
 function noiseTexture() {
@@ -141,9 +141,9 @@ export function buildWeaponModel(id) {
   const g=new T.Group(), steel='#a5c4cc', trim='#d8ac6e', timber='#875c39';
   const shaft=(x,z,length,diameter,color=timber)=>
     shape(g,cylinder,color,x,0,z,diameter,length,diameter,Math.PI/2);
-  if (id==='sword' || id==='greatblade' || id==='knife') {
+  if (['sword','greatblade','knife','rapier'].includes(id)) {
     const wide=id==='greatblade', short=id==='knife';
-    const length=wide?1.15:short?.45:.8, width=wide?.32:short?.15:.19;
+    const length=wide?1.15:short?.45:id==='rapier'?1.04:.8, width=wide?.32:short?.15:id==='rapier'?.075:.19;
     shaft(0,.105,.32,wide?.13:.1,'#4e3529');
     shape(g,gem,trim,0,0,-.065,.14,.15,.15);
     shape(g,box,trim,0,.02,.25,width*2.12,.08,.125);
@@ -151,6 +151,10 @@ export function buildWeaponModel(id) {
     for(const side of [-1,1])
       shape(g,box,'#e0e9e3',side*(width*.43),.045,.26+length/2,.035,.047,length*.97);
     shape(g,cone,steel,0,.032,.26+length+.085,width,.18,.08,Math.PI/2);
+    if(id==='rapier'){
+      shape(g,sphere,trim,0,.02,.15,.26,.15,.23);
+      shape(g,gem,'#e5e2cb',0,.04,-.08,.12,.12,.13);
+    }
     if(wide) shape(g,box,'#e09a65',0,.075,.81,.036,.027,1.02);
     if(short) g.rotation.y=-.17;
   }
@@ -163,13 +167,37 @@ export function buildWeaponModel(id) {
       shape(g,box,trim,Math.cos(a)*.19,Math.sin(a)*.19,.94,.17,.095,.47,0,0,a);
     }
   }
-  if (id==='spear') {
+  if (id==='spear' || id==='halberd') {
     shaft(0,.39,1.89,.087);
     shaft(0,-.37,.44,.115,'#5e4a39');
     shape(g,box,trim,0,0,1.25,.19,.10,.17);
     shape(g,gem,steel,0,0,1.52,.26,.12,.59);
+    if(id==='halberd'){
+      shape(g,gem,'#c0d2d2',.23,0,1.31,.56,.09,.44,0,.4,0);
+      shape(g,gem,trim,-.17,0,1.29,.32,.08,.26,0,-.55,0);
+    }
   }
-  if (id==='bow') {
+  if (id==='axe'){
+    shaft(0,.44,1.16,.135);
+    shape(g,cylinder,'#4c3430',0,0,.13,.16,.32,.16,Math.PI/2);
+    shape(g,gem,steel,.28,0,.92,.70,.10,.59,0,.22);
+    shape(g,box,'#e5d2aa',.17,.02,.92,.24,.07,.18);
+  }
+  if (id==='sickle'){
+    shaft(0,.13,.49,.112);
+    for(let i=0;i<9;i++){
+      const a=i*Math.PI/12-.3;
+      shape(g,gem,i<2?'#9ba7b5':steel,.36-.39*Math.cos(a),0,.46+.41*Math.sin(a),.15,.065,.2,0,-a);
+    }
+  }
+  if (id==='sling'){
+    shape(g,gem,'#aa8583',0,0,.34,.31,.12,.28);
+    for(const side of [-1,1]){
+      shape(g,box,'#ab744e',side*.10,0,.13,.039,.049,.51,0,side*.2);
+      shape(g,gem,'#e1bd90',side*.048,0,-.1,.08,.08,.13);
+    }
+  }
+  if (id==='bow' || id==='crossbow') {
     const limbs=[[-.66,-.12],[-.56,.13],[-.36,.36],[0,.48],[.36,.36],[.56,.13],[.66,-.12]];
     for(let i=1;i<limbs.length;i++){
       const [ax,az]=limbs[i-1],[bx,bz]=limbs[i];
@@ -177,7 +205,11 @@ export function buildWeaponModel(id) {
         Math.hypot(bx-ax,bz-az)+.04,0,Math.atan2(bx-ax,bz-az));
     }
     shape(g,box,'#d8cdb7',0,0,-.12,1.32,.024,.024);
-    g.rotation.z=.18;
+    if(id==='crossbow'){
+      shape(g,box,timber,0,.015,.02,.15,.16,.99);
+      shape(g,box,steel,0,.11,.13,.10,.08,.67);
+      shape(g,box,trim,0,-.10,-.28,.12,.23,.15);
+    } else g.rotation.z=.18;
   }
   if (id==='arrow' || id==='dart') {
     const length=id==='arrow'?.84:.51;
@@ -269,7 +301,18 @@ function character(hero, tint, index=0) {
     const arm=new T.Group();arm.position.set(.39,.64,.12);body.add(arm);pieces.arm=arm;
     shape(arm,box,dark,0,0,0,.21,.2,.22);
     const gear=new T.Group();arm.add(gear);pieces.gear=gear;
-    if(!hero){
+    if(!hero && FOES[index]?.boss){
+      const bosses={bellkeeper:'hammer',floodmother:'sickle',glassbishop:'rapier',cinderstag:'axe',palejudge:'halberd',warden:'greatblade'};
+      const def=FOES[index];
+      gear.add(buildWeaponModel(bosses[def.id]));
+      for(const side of [-1,1]){
+        const antler=def.id==='cinderstag';
+        shape(body,cone,accent,side*(antler?.32:.23),antler?1.5:1.37,-.09,.11,antler?.54:.28,.13,0,0,-side*.47);
+        if(def.id==='glassbishop'||def.id==='floodmother') shape(body,gem,accent,side*.35,.9,-.15,.21,.59,.23,0,0,side*.4);
+      }
+      if(def.id==='bellkeeper') shape(body,cylinder,metal,0,.98,-.24,.56,.43,.48);
+      if(def.id==='palejudge') shape(body,gem,accent,0,1.56,.11,.22,.39,.22);
+    } else if(!hero){
       shape(gear,box,metal,0,.21,.18,.089,.54,.12,.23,0,-.22);
       shape(gear,box,'#bca18f',0,.074,.16,.21,.07,.1);
     }
@@ -339,7 +382,7 @@ export class VaultScene {
     this.numbers=[];
     this.lastFloor=f;this.group=new T.Group();this.scene.add(this.group);
     this.fx=[];this.foes.clear();this.loot.clear();this.bolts.clear();this.props.clear();this.torches=[];
-    const r=random(game.run.seed+f.depth*527), theme=THEMES[Math.floor((f.depth-1)/2)];
+    const r=random(game.run.seed+f.depth*527), theme=themeAt(f.depth,game.limit);
     fogColor.value.set('#08090b').lerp(new T.Color(theme.haze),.14);
     this.sconces.forEach(l=>l.color.set(theme.light));
     const ground=[], walls=[], caps=[], trim=[];
@@ -381,8 +424,20 @@ export class VaultScene {
     }
     meshInstances(this.group,ground,this.stone);meshInstances(this.group,walls,this.stone);
     meshInstances(this.group,caps,this.stone);meshInstances(this.group,trim,this.stone);
-    const up=stairMarker('#89bcb2',true);up.position.set(f.start.x,0,f.start.z);this.group.add(up);
-    if(f.depth<DEPTH) {const down=stairMarker('#d4ab68',false);down.position.set(f.end.x,0,f.end.z);this.group.add(down);}
+    const up=stairMarker(game.liftDestination()?'#78e6be':'#89bcb2',true);up.position.set(f.start.x,0,f.start.z);this.group.add(up);
+    this.guardianSeal=null;
+    if(f.depth<game.limit) {
+      const down=stairMarker('#d4ab68',false);
+      down.position.set(f.end.x,0,f.end.z);
+      this.group.add(down);
+      if(f.bossId){
+        const seal=discMesh(ring,'#ed7767',.77);
+        seal.position.set(f.end.x,.13,f.end.z);
+        seal.scale.setScalar(.98);
+        this.group.add(seal);
+        this.guardianSeal=seal;
+      }
+    }
     else {
       const sigil=discMesh(ring,'#ad8ad2',.61);sigil.scale.setScalar(1.35);sigil.position.set(f.end.x,.02,f.end.z);this.group.add(sigil);
     }
@@ -392,6 +447,24 @@ export class VaultScene {
     shape(altar,box,'#4e4842',0,.08,0,1,.16,.82);
     shape(altar,gem,plain('#80d6a8',true),0,.87,0,.33,.49,.33);
     this.group.add(altar);
+    this.merchantModel=null;
+    if(f.merchant){
+      const booth=new T.Group();
+      booth.position.set(f.merchant.x,0,f.merchant.z);
+      shape(booth,box,'#71503b',0,.39,.18,.94,.66,.43);
+      shape(booth,box,'#c09a68',0,.73,.18,1.09,.10,.56);
+      for(const side of [-1,1]){
+        shape(booth,box,'#956d50',side*.49,.88,.41,.07,1.43,.07);
+        shape(booth,gem,plain('#e2c088',true),side*.47,.91,.10,.14,.16,.15);
+      }
+      shape(booth,box,'#683440',0,1.56,.24,1.18,.12,.66,.19);
+      shape(booth,sphere,'#ab7760',0,1.06,-.16,.3,.35,.29);
+      shape(booth,cone,'#af7a76',0,1.20,-.16,.43,.33,.4);
+      const mark=discMesh(ring,'#ecc16b',.72);
+      mark.position.y=.025;mark.scale.setScalar(.72);booth.add(mark);
+      this.group.add(booth);
+      this.merchantModel=booth;
+    }
     this.relicPillar=null;
     if(f.shrine){
       const shrine=new T.Group();
@@ -527,21 +600,27 @@ export class VaultScene {
       return;
     }
     if(!model.warning){
-      const group=new T.Group(),fill=attackArea(attack),line=attackArea(attack,true);
-      line.position.y=.008;
+      const group=new T.Group();
       group.position.set(attack.x,.045,attack.z);
-      group.rotation.y=attack.angle;
-      group.add(fill,line);
+      const lanes=(attack.spread??[0]).map(offset=>{
+        const fill=attackArea(attack),line=attackArea(attack,true);
+        line.position.y=.008;
+        fill.rotation.y=line.rotation.y=attack.angle+offset;
+        group.add(fill,line);
+        return {fill,line};
+      });
       this.group.add(group);
-      model.warning={group,fill,line,attack};
+      model.warning={group,lanes,attack};
     }
-    const {group,fill,line}=model.warning;
+    const {group,lanes}=model.warning;
     const progress=clamp((time-attack.started)/(attack.release-attack.started),0,1);
     group.visible=true;
-    fill.material.opacity=.14+progress*.32;
-    line.material.opacity=.52+progress*.42;
-    const reach=this.lowMotion?1:.18+.82*progress;
-    fill.scale.set(attack.shape==='lane'?1:reach,1,reach);
+    for(const {fill,line} of lanes){
+      fill.material.opacity=.14+progress*.32;
+      line.material.opacity=.52+progress*.42;
+      const reach=this.lowMotion?1:.18+.82*progress;
+      fill.scale.set(attack.shape==='lane'?1:reach,1,reach);
+    }
   }
   energyBurst(v) {
     const group=new T.Group();
@@ -716,10 +795,13 @@ export class VaultScene {
     });
     for(const o of this.torches) o.flame.scale.y=.41+Math.sin(t*9+o.x)*.073;
     this.poseHero(game,t);
+    const guardian=game.guardian;
+    if(this.guardianSeal) this.guardianSeal.visible=Boolean(guardian);
+    if(this.merchantModel) this.merchantModel.visible=dist(f.merchant,p)<vision+1 && visible(f,p.x,p.z,f.merchant.x,f.merchant.z);
     if(this.relicPillar){
       const {shrine,jewel,halo}=this.relicPillar;
       shrine.visible=dist(f.shrine,p)<vision+1 && visible(f,p.x,p.z,f.shrine.x,f.shrine.z);
-      halo.visible=jewel.visible=!f.shrine.claimed && !game.run.lantern;
+      halo.visible=jewel.visible=!f.shrine.claimed && !game.run.lantern && (!f.shrine.boss || !guardian);
       jewel.rotation.y=t*1.4;
       jewel.position.y=.94+Math.sin(t*2.7)*.07;
     }
@@ -828,9 +910,10 @@ export function drawMap(canvas, game, big=false) {
   drawChanges(f.escape?.shortcut,'#4eae91');
   drawChanges(f.escape?.sealed,'#c55e53');
   if(waystone || known(f.start)) draw(f.start.x-.08,f.start.z-.08,1.2,1.2,'#7db29d');
-  if((waystone || known(f.end)) && f.depth<DEPTH) draw(f.end.x-.08,f.end.z-.08,1.2,1.2,'#deb16b');
+  if((waystone || known(f.end)) && f.depth<game.limit) draw(f.end.x-.08,f.end.z-.08,1.2,1.2,game.guardian?'#c55e53':'#deb16b');
+  if(f.merchant && known(f.merchant)) draw(f.merchant.x,f.merchant.z,1,1,'#f0cd70');
   if((waystone || known(f.altar)) && f.altar.used<3) draw(f.altar.x,f.altar.z,1,1,'#91baa4');
-  if(f.shrine && !f.shrine.claimed && !game.run.lantern && known(f.shrine)) draw(f.shrine.x,f.shrine.z,1,1,'#c89cef');
+  if(f.shrine && !f.shrine.claimed && !game.run.lantern && (!f.shrine.boss || !game.guardian) && known(f.shrine)) draw(f.shrine.x,f.shrine.z,1,1,'#c89cef');
   for(const x of f.chests) if(!x.open&&(known(x)||f.mapFlags.loot)) draw(x.x+.12,x.z+.12,.76,.76,'#ccb383');
   for(const x of f.traps) if(x.revealed&&!x.spent&&(known(x)||game.seer())) draw(x.x+.16,x.z+.16,.68,.68,'#bf6b5f');
   for(const x of f.loot) if(!x.taken&&(f.mapFlags.loot|| f.mapFlags.food&&ITEMS[x.id].type==='food' || x.id==='light'&&known(x))) draw(x.x+.22,x.z+.22,.56,.56,'#9fc6b0');

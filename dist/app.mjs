@@ -1,6 +1,6 @@
 import { isWardenEnraged } from './encounters.mjs';
-import { ART, ITEMS, ITEM_LIST, RELICS, WEAPON_SPECIALS, CATEGORIES, FOES, THEMES, DEPTH } from './catalog.mjs';
-import { BAG_LIMIT, bagItem, clamp, dist } from './world.mjs';
+import { ART, ITEMS, ITEM_LIST, RELICS, WEAPON_SPECIALS, CATEGORIES, FOES, themeAt } from './catalog.mjs';
+import { BAG_LIMIT, bagItem, clamp, dist, tile } from './world.mjs';
 import { Expedition, itemPresentation, MODES } from './game.mjs';
 import { VaultScene, drawMap } from './scene.mjs';
 import { Soundscape } from './audio.mjs';
@@ -9,6 +9,7 @@ const $ = (s, n=document) => n.querySelector(s);
 const $$ = (s, n=document) => [...n.querySelectorAll(s)];
 const modal = $('#modal'), body = $('#dialog-body'), canvas=$('#scene'), view=$('#viewport');
 const app=$('#app');
+let tradeTab='buy';
 const storage = {
   get(key, fallback) { try { return JSON.parse(localStorage.getItem('vaultlight.v1.'+key)) ?? fallback; } catch { return fallback; } },
   put(key,value) { try { localStorage.setItem('vaultlight.v1.'+key,JSON.stringify(value)); return true; } catch { return false; } },
@@ -167,6 +168,7 @@ const game=new Expedition((event,value)=>{
     } else if(!lowMotion || ['swing','blade','bladeHit','chargeReady','shockwave','rift','cinder','enemyImpact','spellImpact','wardenPhase','damageNumber'].includes(value.name)) scene?.burst(value);
   }
   if(event==='relic' && value.length) openModal('relic',value);
+  if(event==='merchant'){tradeTab='buy';openModal('merchant');}
   if(event==='end') showEnd(value);
 });
 function showLanding() {
@@ -324,8 +326,8 @@ function renderHUD() {
   if(e.dataset.state!==eKey) {e.dataset.state=eKey;e.innerHTML=effects.map(x=>'<span>'+x+'</span>').join('');}
   e.hidden=!effects.length;
   view.classList.toggle('dreaming',game.status(p,'visions'));
-  $('#location').textContent=THEMES[Math.floor((r.depth-1)/2)].name;
-  $('#floor-indicator').textContent='FLOOR '+String(r.depth).padStart(2,'0')+' / '+String(DEPTH).padStart(2,'0')+' · '+game.mode.name.toUpperCase();
+  $('#location').textContent=themeAt(r.depth,game.limit).name;
+  $('#floor-indicator').textContent='FLOOR '+String(r.depth).padStart(2,'0')+' / '+String(game.limit).padStart(2,'0')+' · '+game.mode.name.toUpperCase();
   $('#objective').hidden=!r.lantern;
   const escape=game.floor.escape;
   $('#escape-legend').hidden=!escape;
@@ -338,15 +340,16 @@ function renderHUD() {
   if(relics.dataset.state!==relicKey){
     relics.dataset.state=relicKey;
     relics.innerHTML='<button class="text-button" data-dialog="relics"><span class="relic-icons">'+
-      r.relics.map(id=>'<i style="color:'+RELICS[id].tint+'" title="'+esc(RELICS[id].name)+'">'+svg(RELICS[id].glyph)+'</i>').join('')+
-      '</span><span>Relics</span></button>';
+      r.relics.slice(-4).map(id=>'<i style="color:'+RELICS[id].tint+'" title="'+esc(RELICS[id].name)+'">'+svg(RELICS[id].glyph)+'</i>').join('')+
+      '</span><span>Relics ('+r.relics.length+')</span></button>';
   }
   const near=game.near(), interact=$('#interact');
   interact.hidden=!near;
   if(near) $('span',interact).textContent=near.label;
-  const boss=game.floor.enemies.find(e=>FOES[e.kind].boss && e.hp>0 && e.alert && dist(e,p)<10);
-  $('#boss').hidden=!boss;
+  const boss=game.guardian;
+  $('#boss').hidden=!(boss && boss.alert && dist(boss,p)<10);
   if(boss){
+    $('#boss-name').textContent=FOES[boss.kind].name;
     const enraged=isWardenEnraged(boss,r.difficulty);
     $('#boss-phase').hidden=!enraged;
     $('#boss').classList.toggle('enraged',enraged);
@@ -361,13 +364,13 @@ function help() {
     ['Interact',k(['E'])+' or tap prompt'],
     ['Search for traps',k(['Q'])],['Open pack',k(['I'])],['Open map',k(['M'])],['Use quick slots',k(['1','2','3','4'])],['Pause',k(['Esc'])]
   ];
-  return '<p>Descend eight procedural floors, defeat the Hollow Warden, pick up the Vaultlight, then climb back to the stairs where you entered.</p><div class="control-list">'+
+  return '<p>New expeditions descend 30 procedural floors. A guardian seals the stairs every five floors. Take the Vaultlight from the Hollow Warden and use the lifts on the way back.</p><div class="control-list">'+
     controls.map(([a,b])=>'<div><span>'+a+'</span><span>'+b+'</span></div>').join('')+
-    '</div><p>Purple shrines on floors 2, 4, and 6 offer a choice of one relic. On the ascent, green map tiles mark opened passages and red ones mark sealed routes.</p><p style="margin-top:8px">With a sword equipped, tap or hold Attack for a three-hit combo. Attack as you dash for a dash strike. Each weapon has a chargeable ability. Check the pack for details.</p><p style="margin-top:8px">Walk over loot to collect it. Equip gear and assign quick slots from the pack. Watch for red attack zones and eat before your satiety runs out.</p><p class="muted" style="margin-top:8px">On touchscreens, the movement pad and action buttons appear inside the dungeon. Menus pause the action.</p>'+
+    '</div><p>Purple shrines offer a choice of one relic. Rare merchants buy unequipped gear and sell supplies. On the ascent, green map tiles mark new passages and red marks sealed routes.</p><p style="margin-top:8px">With a sword equipped, tap or hold Attack for a three-hit combo. Attack as you dash for a dash strike. Each weapon has a chargeable ability. Check the pack for details.</p><p style="margin-top:8px">Walk over loot to collect it. Equip gear and assign quick slots from the pack. Watch for red attack zones and eat before your satiety runs out.</p><p class="muted" style="margin-top:8px">On touchscreens, the movement pad and action buttons appear inside the dungeon. Menus pause the action.</p>'+
     (helpFromPause?'<div class="dialog-buttons"><button class="secondary" data-dialog="pause">Back to pause menu</button></div>':'');
 }
 function openModal(name, data) {
-  if(['pause','inventory','map','journal','relic','relics'].includes(name)&&game.phase!=='playing') return;
+  if(['pause','inventory','map','journal','relic','relics','merchant'].includes(name)&&game.phase!=='playing') return;
   if(name==='help') helpFromPause=dialog==='pause';
   dialog=name;
   clearGameInputs();
@@ -376,6 +379,7 @@ function openModal(name, data) {
     help:['FIELD GUIDE','How to play'],credits:['VAULTLIGHT','Credits'],settings:['PREFERENCES','Settings'],
     inventory:['EXPEDITION SUPPLIES','Your pack'],map:['FLOOR '+(game.run?.depth??''),'Floor map'],
     pause:['EXPEDITION PAUSED','Take a breath'],abandon:['START OVER','Leave this expedition?'],
+    merchant:['FLOOR '+(game.run?.depth??''),'The Cairn Merchant'],
     'new-expedition':['NEW EXPEDITION','Choose your difficulty'],journal:['EXPEDITION','Journal'],
     relic:['FLOOR '+(game.run?.depth??''),'Choose a relic'],relics:['EXPEDITION','Bound relics'],
     graphics:['GRAPHICS','3D graphics unavailable'],item:['COMPENDIUM',ITEMS[data]?.name??'Item']
@@ -408,17 +412,20 @@ function openModal(name, data) {
       const relic=RELICS[id];
       return '<section class="relic-info" style="--relic:'+relic.tint+'"><span class="relic-glyph">'+
         svg(relic.glyph)+'</span><div><b>'+esc(relic.name)+'</b><p>'+esc(relic.description)+'</p></div></section>';
-    }).join('')+'</div>':'<p>Find relic shrines on floors 2, 4, and 6.</p>';
+    }).join('')+'</div>':'<p>Look for purple relic shrines near arrival stairs or after a guardian fight.</p>';
   if(name==='graphics') body.innerHTML='<p>Vaultlight needs WebGL 2. Try a current browser with hardware acceleration enabled, then begin the expedition again.</p><div class="dialog-buttons"><button class="secondary" data-close>Return to title</button></div>';
   if(name==='item'){
     const d=itemPresentation(null,{id:data},true);
     body.innerHTML='<div class="item-detail">'+art(d)+'<div><p>'+esc(d.description)+'</p>'+tags(d)+abilityInfo(d)+'</div></div>';
   }
   if(name==='inventory') renderPack();
+  if(name==='merchant') renderMerchant();
   if(name==='map') {
     body.innerHTML='<canvas id="big-map" class="big-map" width="620" height="422" aria-label="Explored floor map"></canvas><div class="map-legend"><span><b class="map-player"></b> You</span><span><b class="map-down"></b> Down</span><span><b class="map-up"></b> Up</span></div>';
     if(game.floor.escape) body.insertAdjacentHTML('beforeend',
       '<div class="map-legend escape-legend"><span><b class="map-seal"></b> Sealed</span><span><b class="map-passage"></b> New passage</span></div>');
+    if(game.floor.merchant && game.floor.seen[tile(game.floor.merchant.x,game.floor.merchant.z)])
+      body.insertAdjacentHTML('beforeend','<div class="map-legend"><span><b class="map-merchant"></b> Merchant</span></div>');
     drawMap($('#big-map'),game,true);
   }
   if(!modal.open) modal.showModal();
@@ -427,6 +434,30 @@ function openModal(name, data) {
 function closeModal() {
   dialog=null;modal.close();dirty=true;
   if(page==='game'&&game.phase==='playing') view.focus({preventScroll:true});
+}
+function renderMerchant(message='',focus=null) {
+  const r=game.run, shop=game.floor.merchant, selling=tradeTab==='sell';
+  const items=selling?r.bag:shop.stock;
+  const rows=items.map(item=>{
+    const key=selling?item.uid:item.key;
+    const d=itemPresentation(r,selling?item:{...item,appraised:true});
+    const price=selling?game.merchantQuote(key):item.price;
+    const reason=selling?price===0?'Equipped':shop.purse<price?'Purse too low':'':
+      item.sold?'Sold out':r.gold<price?'Need more gold':'';
+    const count=item.count??1;
+    const bonus=d.type==='weapon'||d.type==='armor' ? item.appraised||!selling ? item.bonus??0:0 : 0;
+    return '<div class="trade-row">'+art(d,'trade-art')+
+      '<div><b>'+esc(d.name)+'</b><small>'+CATEGORIES[d.type]+(count>1?' ×'+count:'')+
+      (bonus>0?' · +'+bonus:'')+(d.type==='wand'&&item.charges!=null?' · '+item.charges+' charges':'')+
+      '</small></div><button class="secondary" data-trade-item="'+key+'" '+(reason?'disabled':'')+
+      '>'+esc(reason||(selling?'Sell for ':'Buy for ')+price+' gold')+'</button></div>';
+  }).join('');
+  body.innerHTML='<div class="trade-summary"><img src="art/ledger.webp" alt="" draggable="false"><div><b>Your gold '+r.gold+'</b><small>Merchant purse '+shop.purse+'</small></div>'+
+    '<div class="trade-tabs" aria-label="Trade options"><button class="filter '+(!selling?'active-trade':'')+'" data-trade-tab="buy" aria-pressed="'+!selling+'">Buy</button>'+
+    '<button class="filter '+(selling?'active-trade':'')+'" data-trade-tab="sell" aria-pressed="'+selling+'">Sell</button></div></div>'+
+    '<p class="trade-message" role="status">'+esc(message||(selling?'Sales include the entire stack. Unequip gear before selling it.':'Each listing can be bought once.'))+'</p>'+
+    '<div class="trade-list">'+(rows||'<p>Your pack is empty.</p>')+'</div>';
+  if(focus) (body.querySelector(focus)??body.querySelector('[aria-pressed="true"]'))?.focus({preventScroll:true});
 }
 function renderPack(focus=null,scroll=null) {
   const r=game.run;
@@ -486,6 +517,15 @@ document.addEventListener('click',e=>{
   if(b.id==='close-modal'||b.hasAttribute('data-close')) closeModal();
   if(b.hasAttribute('data-confirm-new')) {saved=null;storage.remove('run');begin(true);}
   if(b.dataset.claimRelic && dialog==='relic' && game.claimRelic(b.dataset.claimRelic)) closeModal();
+  if(dialog==='merchant' && b.dataset.tradeTab){
+    tradeTab=b.dataset.tradeTab;
+    renderMerchant('', '[data-trade-tab="'+tradeTab+'"]');
+  }
+  if(dialog==='merchant' && b.hasAttribute('data-trade-item')){
+    const result=game.trade(tradeTab,Number(b.dataset.tradeItem));
+    renderMerchant(result.ok?(tradeTab==='buy'?'Purchase complete.':'Sale complete.'):result.message,
+      '[data-trade-item="'+b.dataset.tradeItem+'"]:not(:disabled)');
+  }
   if(b.hasAttribute('data-quit')) {
     persist();saved=game.run;game.phase='menu';game.run=null;endResult=null;clearGameInputs();
     closeModal();showLanding();quickKey='';logKey='';dirty=true;

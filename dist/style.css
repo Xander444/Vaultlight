@@ -377,3 +377,22 @@ dialog::backdrop{background:#080807bb;backdrop-filter:blur(3px)}
 .boss-label{display:flex;align-items:center;justify-content:center;gap:8px}
 .boss-phase{font:700 .69rem var(--sans);color:#ffd2bc;background:#572946;border:1px solid #b6658a;border-radius:3px;padding:2px 5px}
 .boss.enraged .health span{background:linear-gradient(90deg,#ba426d,#f2838b)}
+
+.trade-summary{display:flex;align-items:center;gap:12px;padding:8px 10px;border:1px solid #514234;background:#1c1915;border-radius:6px}
+.trade-summary img,.trade-art{width:42px;height:42px;border-radius:4px;object-fit:cover}
+.trade-summary b,.trade-summary small,.trade-row b,.trade-row small{display:block}
+.trade-summary b,.trade-row b{color:#f0dbba;font:700 1rem var(--serif)}
+.trade-summary small,.trade-row small{margin-top:4px;color:#c6b393;font-size:.76rem}
+.trade-tabs{margin-left:auto;display:flex;gap:4px}
+.trade-tabs .active-trade{border-color:#e5b982;color:#ffe5bd;background:#483521}
+.dialog-body .trade-message{margin:9px 0;color:#dbbd91}
+.trade-list{display:grid;gap:7px;max-height:50dvh;overflow-y:auto;padding-right:3px}
+.trade-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;border:1px solid #4b3e32;border-radius:6px;background:#1b1915;padding:6px 7px}
+.trade-row button{min-height:32px;padding:5px 9px;text-align:center}
+.map-legend .map-merchant{background:#f0cd70}
+@media(max-width:440px){
+  .trade-row button{font-size:.73rem}
+  .trade-row .trade-art{width:32px;height:32px}
+  .trade-row b{font-size:.87rem}
+  .trade-summary img{width:34px;height:34px}
+}

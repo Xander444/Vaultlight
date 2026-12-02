@@ -1,4 +1,4 @@
-import { ITEMS, ITEM_LIST, MYSTERY, APPEARANCES, FOES, DEPTH } from './catalog.mjs';
+import { ITEMS, ITEM_LIST, MYSTERY, APPEARANCES, FOES, DEPTH, LEGACY_DEPTH, BOSS_FLOORS, SHRINE_FLOORS } from './catalog.mjs';
 
 export const WIDTH = 42;
 export const HEIGHT = 34;
@@ -38,7 +38,7 @@ export function createRun(seed, difficulty = 'standard') {
     itemTypes[type].forEach((item, i) => { appearance[item.id] = order[i]; });
   }
   const run = {
-    seed, difficulty, depth: 1, deepest: 1, clock: 0, gold: 0, xp: 0, level: 1,
+    seed, difficulty, maxDepth:DEPTH, depth: 1, deepest: 1, clock: 0, gold: 0, xp: 0, level: 1,
     kills: 0, lantern: false, floors: {}, known: {heal:true}, appearance, relics: [], titheKills: 0,
     bag: [], quick: [null,null,null,null], equipment: {weapon: null, armor: null, ring: null}, nextUid: 1,
     player: { x:0,z:0,hp:62,maxHp:62,food:92,strength:0,weak:0,fx:{},angle:0 },
@@ -92,14 +92,17 @@ export function lootRoll(r, depth) {
 }
 export function spawnFoe(index, point, depth, id) {
   const def = FOES[index];
+  const growth=1+Math.min(depth-1,7)*.056+Math.max(0,depth-8)*(def.boss?.012:.024);
+  const hp=Math.round(def.hp*growth);
   return {
     id, kind: index, x:point.x, z:point.z,
-    hp:Math.round(def.hp * (1 + (depth-1) * .056)),
-    maxHp:Math.round(def.hp * (1 + (depth-1) * .056)),
+    hp,maxHp:hp,
     angle:0, fx:{}, alert:false, cooldown: .7, wind:0, route: null, hitUntil:0
   };
 }
-export function createFloor(seed, depth, difficulty = 'standard') {
+export function createFloor(seed, depth, difficulty = 'standard', maxDepth = DEPTH) {
+  const legacy=maxDepth===LEGACY_DEPTH;
+  const bossId=legacy?(depth===maxDepth?'warden':null):BOSS_FLOORS[depth];
   const r = random(seed ^ Math.imul(depth, 0x6a0b425));
   const grid = Array(WIDTH * HEIGHT).fill(0);
   const rooms = [];
@@ -131,6 +134,7 @@ export function createFloor(seed, depth, difficulty = 'standard') {
   const altar = { x:altarRoom.cx,z:altarRoom.cz,used:0 };
   const floor = { depth,grid,rooms,start,end,altar,seen:Array(grid.length).fill(0),
     enemies:[],loot:[],chests:[],traps:[], nextId:1, mapFlags:{}, returned:false };
+  floor.bossId=bossId??null;
   const occupied = new Set([tile(start.x,start.z), tile(end.x,end.z), tile(altar.x,altar.z)]);
   function point(room, center = false) {
     for (let i=0;i<35;i++) {
@@ -152,10 +156,10 @@ export function createFloor(seed, depth, difficulty = 'standard') {
   if (depth === 1) loot({x:start.x+1,z:start.z}, {id:'coin', count:12});
   for (let i=1;i<rooms.length;i++) {
     const room = rooms[i];
-    const limit = Math.min(FOES.length - 2, Math.floor(depth*1.1));
+    const limit = Math.min(7, Math.floor(depth*1.1));
     const lower = Math.max(0, limit-4);
     const threat = 1 + (r() < .2+depth*.07 ? 1 : 0) + (depth>4 && r()<.35 ? 1 : 0);
-    for(let j=0;j<threat;j++) enemy(point(room), between(r,lower,limit));
+    if(!bossId || i!==8 || legacy) for(let j=0;j<threat;j++) enemy(point(room), between(r,lower,limit));
     if (r()<.85) loot(point(room),lootRoll(r,depth));
     if (i===1 || i===5 || r()<.25) {
       const contents = [lootRoll(r,depth), lootRoll(r,depth)];
@@ -167,11 +171,22 @@ export function createFloor(seed, depth, difficulty = 'standard') {
       }
       floor.chests.push({ ...point(room), key:floor.nextId++, contents, open:false });
     }
-    if (depth>1 || i>3) {
+    if ((!bossId || i!==8 || legacy) && (depth>1 || i>3)) {
       if (r()<.57) floor.traps.push({ ...point(room), kind:between(r,0,3), key:floor.nextId++, spent:false, revealed:false });
     }
   }
-  if (depth===DEPTH) enemy(point(rooms[8]), FOES.length-1);
+  if (bossId){
+    enemy(point(rooms[8]),FOES.findIndex(foe=>foe.id===bossId));
+    if(!legacy && depth===maxDepth){
+      const warden=floor.enemies.at(-1);
+      warden.maxHp+=175;
+      warden.hp=warden.maxHp;
+    }
+  }
+  if (!legacy && merchantFloors(seed).includes(depth)){
+    const stock=createMerchantStock(seed,depth);
+    floor.merchant={...point(rooms[0]),stock,purse:40+depth*3};
+  }
   if (difficulty==='hard' && depth>1) {
     if (depth%2===0 && depth%4!==0) floor.loot.shift();
     if (depth%3!==1) floor.chests[0].contents=floor.chests[0].contents.slice(0,2);
@@ -179,19 +194,58 @@ export function createFloor(seed, depth, difficulty = 'standard') {
   return floor;
 }
 
+export function merchantFloors(seed) {
+  const rng=random(seed^0x67a3dc71);
+  return [[3,9],[11,19],[21,29]].map(([lo,hi])=>{
+    const pool=[];
+    for(let depth=lo;depth<=hi;depth++) if(!BOSS_FLOORS[depth]) pool.push(depth);
+    return pick(rng,pool);
+  });
+}
+
+function createMerchantStock(seed,depth) {
+  const rng=random(seed ^ Math.imul(depth,0x2fedbb));
+  const weapon=pick(rng,itemTypes.weapon.filter(w=>!w.consumable && (w.min??1)<=depth));
+  const armor=pick(rng,itemTypes.armor.filter(a=>(a.min??1)<=depth));
+  const magic=pick(rng,['cleanse','map','greaterHeal','guardRing','mightRing','bolt','idRelic','forgeWeapon']);
+  const stock=[
+    {id:'bread',count:2,price:19},
+    {id:'heal',count:1,price:24},
+    {id:'arrow',count:12,price:18},
+    {id:weapon.id,count:1,bonus:1+Math.floor(depth/12),price:44+depth*2},
+    {id:armor.id,count:1,bonus:Math.floor(depth/13),price:30+depth*2},
+    {id:magic,count:1,price:35+depth}
+  ];
+  return stock.map((item,index)=>({...item,key:index,safe:true,sold:false}));
+}
+
+export function resaleValue(item) {
+  const def=ITEMS[item.id];
+  const rate={weapon:16,armor:13,food:5,potion:7,scroll:7,ring:11,wand:9};
+  if(!def || !rate[def.type]) return 0;
+  if(def.consumable) return Math.max(2,Math.floor(item.count*.9));
+  const pricedCount=Math.min(item.count,12);
+  return Math.max(2,Math.round(rate[def.type]*pricedCount+(item.appraised?(item.bonus??0)*3:0)
+    +(def.type==='wand'?Math.min(item.charges??0,5):0)));
+}
+
 const coordinates = (index) => ({ x:index%WIDTH, z:Math.floor(index/WIDTH) });
 const neighbors = (index) => [index+1,index-1,index+WIDTH,index-WIDTH];
 
 export function addRelicShrine(floor) {
-  if(floor.shrine || ![2,4,6].includes(floor.depth)) return;
-  const {x,z}=floor.start, room=floor.rooms[0];
-  const taken=new Set([floor.start,floor.end,floor.altar,...floor.loot,...floor.enemies,...floor.chests,...floor.traps]
+  if(floor.shrine) return;
+  const boss=Boolean(floor.bossId && !floor.legacy && floor.depth<DEPTH);
+  const schedule=floor.legacy?[2,4,6]:SHRINE_FLOORS;
+  if(!boss && !schedule.includes(floor.depth)) return;
+  const {x,z}=boss?floor.end:floor.start;
+  const room=boss?floor.rooms[8]:floor.rooms[0];
+  const taken=new Set([floor.start,floor.end,floor.altar,floor.merchant,...floor.loot,...floor.enemies,...floor.chests,...floor.traps].filter(Boolean)
     .map(v=>tile(v.x,v.z)));
   const candidates=[[2,0],[0,2],[-2,0],[0,-2],[1,1],[-1,-1]].map(([dx,dz])=>({x:x+dx,z:z+dz}));
   for(let sz=room.z;sz<room.z+room.h;sz++)for(let sx=room.x;sx<room.x+room.w;sx++) candidates.push({x:sx,z:sz});
   const spot=candidates.find(p=>p.x>=room.x && p.x<room.x+room.w && p.z>=room.z && p.z<room.z+room.h &&
     !taken.has(tile(p.x,p.z)) && clearAt(floor,p.x,p.z));
-  if(spot) floor.shrine={...spot,claimed:false};
+  if(spot) floor.shrine={...spot,claimed:false,boss};
 }
 
 function findShortcut(floor, distances, rng) {
@@ -236,7 +290,7 @@ export function changeEscapeRoutes(floor, seed, player) {
   for(const i of shortcut) grid[i]=1;
 
   const protectedCells=new Set();
-  const occupiers=[player,start,end,floor.altar,floor.shrine,...floor.loot,...floor.chests,...floor.traps,...floor.enemies];
+  const occupiers=[player,start,end,floor.altar,floor.shrine,floor.merchant,...floor.loot,...floor.chests,...floor.traps,...floor.enemies];
   for(const p of occupiers){
     if(!p || p.taken || p.hp<=0) continue;
     for(const [dx,dz] of [[-.25,-.25],[-.25,.25],[.25,-.25],[.25,.25]])
