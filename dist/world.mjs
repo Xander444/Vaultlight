@@ -26,6 +26,12 @@ const itemTypes = {
   ring: ITEM_LIST.filter(x => x.type === 'ring'),
   wand: ITEM_LIST.filter(x => x.type === 'wand')
 };
+const otherPotions = itemTypes.potion.filter(item=>item.id!=='heal' && item.id!=='greaterHeal');
+const ALTAR_BREAD = { id:'bread', price:16 };
+const OLD_ALTAR_STOCK = [ALTAR_BREAD,{id:'heal',price:22},{id:'greaterHeal',price:28}];
+export const altarOffer = (altar) => (altar.stock??OLD_ALTAR_STOCK)[altar.used];
+export const packCapacity = (run) => BAG_LIMIT+(run.packUpgrades??[]).reduce((slots,id)=>slots+ITEMS[id].slots,0);
+
 export function createRun(seed, difficulty = 'standard') {
   const r = random(seed ^ 0x253798db);
   const appearance = {};
@@ -40,7 +46,7 @@ export function createRun(seed, difficulty = 'standard') {
   const run = {
     seed, difficulty, maxDepth:DEPTH, depth: 1, deepest: 1, clock: 0, gold: 0, xp: 0, level: 1,
     kills: 0, lantern: false, floors: {}, known: {heal:true}, appearance, relics: [], titheKills: 0,
-    bag: [], quick: [null,null,null,null], equipment: {weapon: null, armor: null, ring: null}, nextUid: 1,
+    bag: [], packUpgrades: [], quick: [null,null,null,null], equipment: {weapon: null, armor: null, ring: null}, nextUid: 1,
     player: { x:0,z:0,hp:62,maxHp:62,food:92,strength:0,weak:0,fx:{},angle:0 },
     log: [], stats: {found:0,spent:0}
   };
@@ -48,7 +54,7 @@ export function createRun(seed, difficulty = 'standard') {
   const coat = addItem(run, 'leather', { safe: true });
   run.equipment.weapon = blade.uid;
   run.equipment.armor = coat.uid;
-  run.quick[0] = addItem(run, 'heal', {count: difficulty==='story' ? 3 : difficulty==='hard' ? 1 : 2, safe:true}).uid;
+  run.quick[0] = addItem(run, 'heal', {count:difficulty==='story'?2:1, safe:true}).uid;
   run.quick[1] = addItem(run, 'bread', {count: difficulty==='hard' ? 1 : 2, safe:true}).uid;
   return run;
 }
@@ -58,7 +64,7 @@ export function addItem(run, id, options = {}) {
   const stackable = ['potion','scroll','food'].includes(def.type) || def.consumable;
   const older = stackable && run.bag.find(i => i.id === id);
   if (older) { older.count += count; return older; }
-  if (run.bag.length >= BAG_LIMIT) return null;
+  if (run.bag.length >= packCapacity(run)) return null;
   const item = {
     uid: run.nextUid++, id, count, bonus: options.bonus ?? 0,
     charges: options.charges ?? (def.type === 'wand' ? 3 : 0),
@@ -77,11 +83,12 @@ export function removeItem(run, item) {
 export function spendItem(run, item) { if (--item.count <= 0) removeItem(run, item); }
 export function lootRoll(r, depth) {
   const roll = r();
-  if (roll < .17) return { id:'coin', count: between(r, 8, 21 + depth * 3) };
-  if (roll < .29) return { id: r() < .65 ? 'bread' : 'fruit' };
-  if (roll < .39) return { id: r() < .8 ? 'heal' : 'greaterHeal' };
-  const slot = roll < .56 ? 'potion' : roll < .7 ? 'scroll' : roll < .78 ? 'weapon' : roll < .86 ? 'armor' : roll < .93 ? 'ring' : 'wand';
-  const def = pick(r, itemTypes[slot].filter(i => (i.min ?? 1) <= depth));
+  if (roll < .055) return { id:'coin', count:between(r,4,9+Math.floor(depth/5)) };
+  if (roll < .175) return { id:r()<.65?'bread':'fruit' };
+  if (roll < .2) return { id:depth>=5 && r()<.2?'greaterHeal':'heal' };
+  const slot = roll < .41 ? 'potion' : roll < .6 ? 'scroll' : roll < .72 ? 'weapon' : roll < .83 ? 'armor' : roll < .92 ? 'ring' : 'wand';
+  const pool = slot==='potion'?otherPotions:itemTypes[slot];
+  const def = pick(r, pool.filter(i => (i.min ?? 1) <= depth));
   const gear = ['weapon','armor','ring'].includes(slot) && !def.consumable;
   const cursed = gear && r() < (depth === 1 ? .025 : .095);
   return {
@@ -131,7 +138,9 @@ export function createFloor(seed, depth, difficulty = 'standard', maxDepth = DEP
   const start = { x:rooms[0].cx,z:rooms[0].cz };
   const end = { x:rooms[8].cx,z:rooms[8].cz };
   const altarRoom = rooms[between(r,3,6)];
-  const altar = { x:altarRoom.cx,z:altarRoom.cz,used:0 };
+  const altar = { x:altarRoom.cx,z:altarRoom.cz,used:0,stock:[ALTAR_BREAD] };
+  const provisions = random(seed ^ Math.imul(depth,0x77a319));
+  if (provisions()<.18) altar.stock.push(depth>=5 && provisions()<.2 ? {id:'greaterHeal',price:42} : {id:'heal',price:30});
   const floor = { depth,grid,rooms,start,end,altar,seen:Array(grid.length).fill(0),
     enemies:[],loot:[],chests:[],traps:[], nextId:1, mapFlags:{}, returned:false };
   floor.bossId=bossId??null;
@@ -152,8 +161,8 @@ export function createFloor(seed, depth, difficulty = 'standard', maxDepth = DEP
   }
   function loot(p, spec) { floor.loot.push({ ...p, ...spec, key:floor.nextId++ }); }
   function enemy(p, kind) { floor.enemies.push(spawnFoe(kind,p,depth,floor.nextId++)); }
-  loot(point(rooms[0]), {id:depth%2 ? 'bread' : 'heal', safe:true});
-  if (depth === 1) loot({x:start.x+1,z:start.z}, {id:'coin', count:12});
+  const entrySupply=point(rooms[0]);
+  if (depth%2) loot(entrySupply, {id:'bread', safe:true});
   for (let i=1;i<rooms.length;i++) {
     const room = rooms[i];
     const limit = Math.min(7, Math.floor(depth*1.1));
@@ -163,7 +172,6 @@ export function createFloor(seed, depth, difficulty = 'standard', maxDepth = DEP
     if (r()<.85) loot(point(room),lootRoll(r,depth));
     if (i===1 || i===5 || r()<.25) {
       const contents = [lootRoll(r,depth), lootRoll(r,depth)];
-      if (i===1) contents.push({id: 'heal', safe:true});
       if (depth===1 && i===1) {
         const starter=pick(random(seed^0x1ac54),['hammer','knife','spear','bow']);
         contents[0]={id:starter,safe:true};
@@ -185,13 +193,26 @@ export function createFloor(seed, depth, difficulty = 'standard', maxDepth = DEP
   }
   if (!legacy && merchantFloors(seed).includes(depth)){
     const stock=createMerchantStock(seed,depth);
-    floor.merchant={...point(rooms[0]),stock,purse:40+depth*3};
+    floor.merchant={...point(rooms[0]),stock,purse:16+depth};
   }
   if (difficulty==='hard' && depth>1) {
-    if (depth%2===0 && depth%4!==0) floor.loot.shift();
-    if (depth%3!==1) floor.chests[0].contents=floor.chests[0].contents.slice(0,2);
+    if (depth%4===2) floor.loot.shift();
   }
   return floor;
+}
+
+export function addPackCache(floor,seed,maxDepth) {
+  if (floor.packCache) return;
+  const rng=random(seed^0x34827fa3);
+  const early=maxDepth===LEGACY_DEPTH?[2,3,4]:[3,4,6,7,8,9];
+  const late=maxDepth===LEGACY_DEPTH?[5,6,7]:[12,13,14,16,17,18,19];
+  const satchel=pick(rng,early), rucksack=pick(rng,late);
+  const id=floor.depth===satchel?'satchel':floor.depth===rucksack?'fieldPack':null;
+  if (!id) return;
+  const chest=floor.chests.at(-1);
+  if (chest.open) floor.loot.push({id,x:chest.x,z:chest.z,key:floor.nextId++});
+  else chest.contents.push({id});
+  floor.packCache=id;
 }
 
 export function merchantFloors(seed) {
@@ -207,26 +228,27 @@ function createMerchantStock(seed,depth) {
   const rng=random(seed ^ Math.imul(depth,0x2fedbb));
   const weapon=pick(rng,itemTypes.weapon.filter(w=>!w.consumable && (w.min??1)<=depth));
   const armor=pick(rng,itemTypes.armor.filter(a=>(a.min??1)<=depth));
-  const magic=pick(rng,['cleanse','map','greaterHeal','guardRing','mightRing','bolt','idRelic','forgeWeapon']);
+  const magic=pick(rng,['cleanse','map','guardRing','mightRing','bolt','idRelic','forgeWeapon']);
   const stock=[
     {id:'bread',count:2,price:19},
-    {id:'heal',count:1,price:24},
     {id:'arrow',count:12,price:18},
     {id:weapon.id,count:1,bonus:1+Math.floor(depth/12),price:44+depth*2},
     {id:armor.id,count:1,bonus:Math.floor(depth/13),price:30+depth*2},
     {id:magic,count:1,price:35+depth}
   ];
+  if (rng()<.32) stock.push(depth>=5 && rng()<.2 ?
+    {id:'greaterHeal',count:1,price:42} : {id:'heal',count:1,price:30});
   return stock.map((item,index)=>({...item,key:index,safe:true,sold:false}));
 }
 
 export function resaleValue(item) {
   const def=ITEMS[item.id];
-  const rate={weapon:16,armor:13,food:5,potion:7,scroll:7,ring:11,wand:9};
+  const rate={weapon:8,armor:7,food:2,potion:3,scroll:3,ring:5,wand:5};
   if(!def || !rate[def.type]) return 0;
-  if(def.consumable) return Math.max(2,Math.floor(item.count*.9));
+  if(def.consumable) return Math.max(1,Math.floor(item.count*.35));
   const pricedCount=Math.min(item.count,12);
-  return Math.max(2,Math.round(rate[def.type]*pricedCount+(item.appraised?(item.bonus??0)*3:0)
-    +(def.type==='wand'?Math.min(item.charges??0,5):0)));
+  return Math.max(1,rate[def.type]*pricedCount+(item.appraised?(item.bonus??0)*2:0)
+    +(def.type==='wand'?Math.min(item.charges??0,3):0));
 }
 
 const coordinates = (index) => ({ x:index%WIDTH, z:Math.floor(index/WIDTH) });

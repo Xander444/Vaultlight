@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.mjs';
 import { FOES, ITEMS, themeAt } from './catalog.mjs';
-import { WIDTH, HEIGHT, clamp, dist, random, tile, visible } from './world.mjs';
+import { WIDTH, HEIGHT, clamp, dist, random, tile, visible, altarOffer } from './world.mjs';
 import { SWORD_MOVES, itemPresentation } from './game.mjs';
 
 const box = new T.BoxGeometry(1,1,1);
@@ -764,6 +764,14 @@ export class VaultScene {
     else if(item.type==='wand') {
       shape(hover,box,glow,0,.25,0,.075,.52,.1,0,.15,-.75);
       shape(hover,box,'#987758',-.11,.135,0,.225,.057,.079);
+    } else if(item.type==='pack') {
+      const large=item.id==='fieldPack', height=large?.43:.29;
+      const cloth=large?'#657452':'#805033';
+      shape(hover,box,cloth,0,height/2,0,.36,height,.22);
+      shape(hover,box,large?'#83906d':'#a36d43',0,height-.05,.12,.34,.14,.04);
+      shape(hover,box,'#4e3625',0,height*.47,.145,.064,height*.82,.032);
+      shape(hover,box,'#d5a968',0,height*.51,.169,.09,.057,.028);
+      if(large) shape(hover,cylinder,'#8f7955',0,height+.044,0,.13,.42,.13,0,0,Math.PI/2);
     } else if(item.type==='food') shape(hover,sphere,'#d1a464',0,.21,0,.37,.32,.36);
     else if(item.id==='coin'){
       for(const [x,y,z] of [[0,.1,0],[.09,.065,.12],[-.09,.07,-.07]]) shape(hover,cylinder,'#e3b568',x,y,z,.2,.072,.2);
@@ -912,7 +920,7 @@ export function drawMap(canvas, game, big=false) {
   if(waystone || known(f.start)) draw(f.start.x-.08,f.start.z-.08,1.2,1.2,'#7db29d');
   if((waystone || known(f.end)) && f.depth<game.limit) draw(f.end.x-.08,f.end.z-.08,1.2,1.2,game.guardian?'#c55e53':'#deb16b');
   if(f.merchant && known(f.merchant)) draw(f.merchant.x,f.merchant.z,1,1,'#f0cd70');
-  if((waystone || known(f.altar)) && f.altar.used<3) draw(f.altar.x,f.altar.z,1,1,'#91baa4');
+  if((waystone || known(f.altar)) && altarOffer(f.altar)) draw(f.altar.x,f.altar.z,1,1,'#91baa4');
   if(f.shrine && !f.shrine.claimed && !game.run.lantern && (!f.shrine.boss || !game.guardian) && known(f.shrine)) draw(f.shrine.x,f.shrine.z,1,1,'#c89cef');
   for(const x of f.chests) if(!x.open&&(known(x)||f.mapFlags.loot)) draw(x.x+.12,x.z+.12,.76,.76,'#ccb383');
   for(const x of f.traps) if(x.revealed&&!x.spent&&(known(x)||game.seer())) draw(x.x+.16,x.z+.16,.68,.68,'#bf6b5f');

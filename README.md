@@ -50,7 +50,7 @@ The Watchman Blade and Gatebreaker chain three attacks when you tap or hold Atta
 | Sunken Halberd | Bulwark pushes enemies back and briefly reduces incoming damage |
 | Ashcord Sling | Stoneburst fires a fan of piercing stones |
 
-Touch players have a movement pad and action controls on the dungeon screen. The compendium explains all 87 items. Opening a menu pauses the expedition. Difficulty, seed, sound, and aim assist are in Settings.
+Touch players have a movement pad and action controls on the dungeon screen. The compendium explains all 89 items. Opening a menu pauses the expedition. Difficulty, seed, sound, and aim assist are in Settings.
 
 ## Combat in v1.4
 
@@ -63,6 +63,10 @@ Weapon hits show damage numbers. Dashes, spell impacts, and enemy defeats have d
 A guardian seals the stairs on floors 5, 10, 15, 20, and 25. Defeating each guardian unlocks the next floor and leaves an upgraded weapon and supplies. The Hollow Warden guards the Vaultlight on floor 30. With the lantern in hand, the lifts on the guardian floors take you up to the next checkpoint, where you still need to find a route across. In-progress saves from versions 1.3 and 1.4 retain their original eight-floor route.
 
 The Cairn Merchant appears on three seed-specific floors in every new expedition. Buy limited stock and sell unequipped items or entire stacks. Purchases, sales, and the merchant's remaining gold persist when you return.
+
+Healing draughts and gold are rare. Supply altars always offer Saltbread, and some carry one healing draught. The Cairn Merchant sometimes stocks a draught. Defeated guardians pay a small bounty and leave gear and food.
+
+Two seed-specific chests contain a Leather Satchel and an Expedition Rucksack. Picking them up adds four and eight slots respectively, even with a full pack. Both upgrades together raise the pack from 24 to 36 slots until the end of the expedition. Existing saves retain their gold, items, and generated stock. Chest upgrades appear on their assigned floors when you visit.
 
 ## Relics and the ascent
 

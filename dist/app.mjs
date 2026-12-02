@@ -1,6 +1,6 @@
 import { isWardenEnraged } from './encounters.mjs';
 import { ART, ITEMS, ITEM_LIST, RELICS, WEAPON_SPECIALS, CATEGORIES, FOES, themeAt } from './catalog.mjs';
-import { BAG_LIMIT, bagItem, clamp, dist, tile } from './world.mjs';
+import { packCapacity, bagItem, clamp, dist, tile } from './world.mjs';
 import { Expedition, itemPresentation, MODES } from './game.mjs';
 import { VaultScene, drawMap } from './scene.mjs';
 import { Soundscape } from './audio.mjs';
@@ -169,6 +169,7 @@ const game=new Expedition((event,value)=>{
   }
   if(event==='relic' && value.length) openModal('relic',value);
   if(event==='merchant'){tradeTab='buy';openModal('merchant');}
+  if(event==='packUpgrade') notify(value);
   if(event==='end') showEnd(value);
 });
 function showLanding() {
@@ -366,7 +367,7 @@ function help() {
   ];
   return '<p>New expeditions descend 30 procedural floors. A guardian seals the stairs every five floors. Take the Vaultlight from the Hollow Warden and use the lifts on the way back.</p><div class="control-list">'+
     controls.map(([a,b])=>'<div><span>'+a+'</span><span>'+b+'</span></div>').join('')+
-    '</div><p>Purple shrines offer a choice of one relic. Rare merchants buy unequipped gear and sell supplies. On the ascent, green map tiles mark new passages and red marks sealed routes.</p><p style="margin-top:8px">With a sword equipped, tap or hold Attack for a three-hit combo. Attack as you dash for a dash strike. Each weapon has a chargeable ability. Check the pack for details.</p><p style="margin-top:8px">Walk over loot to collect it. Equip gear and assign quick slots from the pack. Watch for red attack zones and eat before your satiety runs out.</p><p class="muted" style="margin-top:8px">On touchscreens, the movement pad and action buttons appear inside the dungeon. Menus pause the action.</p>'+
+    '</div><p>Purple shrines offer a choice of one relic. Rare merchants buy unequipped gear and sell supplies. On the ascent, green map tiles mark new passages and red marks sealed routes.</p><p style="margin-top:8px">With a sword equipped, tap or hold Attack for a three-hit combo. Attack as you dash for a dash strike. Each weapon has a chargeable ability. Check the pack for details.</p><p style="margin-top:8px">Walk over loot to collect it. Satchels and rucksacks add pack slots as soon as you pick them up. Equip gear and assign quick slots from the pack. Watch for red attack zones and eat before your satiety runs out.</p><p class="muted" style="margin-top:8px">On touchscreens, the movement pad and action buttons appear inside the dungeon. Menus pause the action.</p>'+
     (helpFromPause?'<div class="dialog-buttons"><button class="secondary" data-dialog="pause">Back to pause menu</button></div>':'');
 }
 function openModal(name, data) {
@@ -467,7 +468,7 @@ function renderPack(focus=null,scroll=null) {
     const it=game.gear(slot);
     return '<span>'+esc(it?itemPresentation(r,it).name:slot[0].toUpperCase()+slot.slice(1)+' slot empty')+'</span>';
   }).join('');
-  body.innerHTML='<div class="pack-info">'+equipment+'<span>'+r.bag.length+' / '+BAG_LIMIT+' carried</span></div>'+
+  body.innerHTML='<div class="pack-info">'+equipment+'<span>'+r.bag.length+' / '+packCapacity(r)+' slots used</span></div>'+
     (r.bag.length ? '<div class="pack-split"><div class="pack-items" aria-label="Items">'+r.bag.map(i=>{
       const d=itemPresentation(r,i);
       return '<button class="pack-row '+(i===item?'selected':'')+'" aria-pressed="'+(i===item)+'" data-select-item="'+i.uid+'">'+art(d,'pack-thumb')+'<b>'+esc(d.name)+'</b><small>'+

@@ -1,6 +1,6 @@
 export const CATEGORIES = {
   weapon: 'Weapons', armor: 'Armor', potion: 'Draughts', scroll: 'Sigils',
-  ring: 'Rings', wand: 'Relic rods', food: 'Provisions', treasure: 'Treasures'
+  ring: 'Rings', wand: 'Relic rods', food: 'Provisions', pack: 'Pack upgrades', treasure: 'Treasures'
 };
 export const PALETTE = [
   '#a948df', '#4fd3a0', '#e9684f', '#66adf1', '#dda543', '#e978ab', '#77c6db',
@@ -161,8 +161,12 @@ add('food', [
   ['bread', 'Saltbread', 'Restores 40 satiety.', 'bread', { nutrition: 40 }],
   ['fruit', 'Copper Pear', 'Restores 29 satiety and 5 vitality.', 'fruit', { nutrition: 29, hue: 50 }]
 ]);
+add('pack', [
+  ['satchel', 'Leather Satchel', 'Adds four pack slots when picked up. The space lasts for the rest of the expedition.', 'satchel', { slots:4, tint:'#d5a570' }],
+  ['fieldPack', 'Expedition Rucksack', 'Adds eight pack slots when picked up. The space lasts for the rest of the expedition.', 'rucksack', { slots:8, tint:'#a8ba8c' }]
+]);
 add('treasure', [
-  ['coin', 'Ossuary Gold', 'Spend at supply altars or carry it out for a higher score.', 'coin'],
+  ['coin', 'Ossuary Gold', 'Spend at merchants and supply altars, or carry it out for a higher score.', 'coin'],
   ['light', 'The Vaultlight', 'Recover this lantern and bring it all the way back to the surface.', 'lantern']
 ]);
 

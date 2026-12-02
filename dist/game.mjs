@@ -1,6 +1,6 @@
 import { inAttack, isWardenEnraged, planFoeAttack } from './encounters.mjs';
 import { ITEMS, ITEM_LIST, RELICS, WEAPON_SPECIALS, MYSTERY, APPEARANCES, SINGULAR, FOES, GUARDIAN_ARMS, LEGACY_DEPTH, PALETTE } from './catalog.mjs';
-import { WIDTH, HEIGHT, clamp, dist, tile, random, createRun, createFloor, resaleValue, addRelicShrine, changeEscapeRoutes, addItem, bagItem, removeItem, spendItem, lootRoll, spawnFoe, clearAt, visible, distanceField, reveal } from './world.mjs';
+import { WIDTH, HEIGHT, clamp, dist, tile, random, createRun, createFloor, resaleValue, addRelicShrine, addPackCache, packCapacity, altarOffer, changeEscapeRoutes, addItem, bagItem, removeItem, spendItem, lootRoll, spawnFoe, clearAt, visible, distanceField, reveal } from './world.mjs';
 
 const EMPTY_WEAPON = { name:'Bare hands', power:4, rate:.38, range:1.28 };
 const EMPTY_ARMOR = { name:'Unarmored', guard:0, weight:0 };
@@ -62,6 +62,7 @@ export class Expedition {
     run.maxDepth ??= LEGACY_DEPTH;
     run.relics ??= [];
     run.titheKills ??= 0;
+    run.packUpgrades ??= [];
     this.prepareFloor(null);
     this.log('You take up your lantern again.');
   }
@@ -92,6 +93,7 @@ export class Expedition {
     this.rng = random(r.seed ^ (r.depth * 0x1837ba) ^ Math.floor(r.clock * 500));
     const floor=this.floor;
     floor.legacy=this.limit===LEGACY_DEPTH;
+    addPackCache(floor,r.seed,this.limit);
     addRelicShrine(floor);
     if (r.lantern && r.depth < this.limit) {
       const changed=!floor.escape;
@@ -531,6 +533,16 @@ export class Expedition {
   addLoot(spec,x,z) { this.floor.loot.push({...spec,x,z,key:this.floor.nextId++}); }
   receive(spec) {
     const r=this.run;
+    const def=ITEMS[spec.id];
+    if (def.type==='pack') {
+      if (r.packUpgrades.includes(spec.id)) return true;
+      r.packUpgrades.push(spec.id);
+      const message=def.name+' adds '+def.slots+' pack slots. Capacity is now '+packCapacity(r)+'.';
+      this.log(message,'gold');
+      this.emit('packUpgrade',message);
+      this.visual('burst',this.p.x,this.p.z,def.tint); this.sound('pick');
+      return true;
+    }
     if (spec.id==='coin') {
       r.gold+=spec.count ?? 1; r.stats.found+=spec.count ?? 1; this.sound('coin'); return true;
     }
@@ -557,7 +569,7 @@ export class Expedition {
       if (spec.taken || (spec.delayUntil ?? 0)>this.run.clock || dist(spec,p)>.64) continue;
       if (this.receive(spec)) {
         spec.taken=true;
-        if(spec.id==='light') this.emit('save');
+        if(spec.id==='light' || ITEMS[spec.id].type==='pack') this.emit('save');
       }
       else if (this.run.clock>(this.packWarn??0)) { this.packWarn=this.run.clock+5; this.log('Your pack is full.', 'warn'); }
     }
@@ -611,10 +623,8 @@ export class Expedition {
     else targets.push({kind:'up',point:f.start,label:r.depth>1?'Climb stairs':'Leave with the Vaultlight'});
     if(r.depth<this.limit) targets.push({kind:this.guardian?'sealed':'down',point:f.end,
       label:this.guardian?'Stairs sealed by '+FOES[this.guardian.kind].name:'Descend to floor '+(r.depth+1)});
-    if (f.altar.used<3) {
-      const price=[16,22,28][f.altar.used];
-      targets.push({kind:'altar',point:f.altar,label:['Buy Saltbread','Buy Rose Remedy','Buy Sunroot Elixir'][f.altar.used]+' · '+price+' gold',price});
-    }
+    const offer=altarOffer(f.altar);
+    if (offer) targets.push({kind:'altar',point:f.altar,label:'Buy '+ITEMS[offer.id].name+' · '+offer.price+' gold',offer});
     return targets.filter(t=>!(t.kind==='up' && r.depth===1 && !r.lantern) && dist(t.point,p)<1.26 && visible(f,p.x,p.z,t.point.x,t.point.z))
       .sort((a,b)=>dist(a.point,p)-dist(b.point,p))[0] ?? null;
   }
@@ -627,7 +637,7 @@ export class Expedition {
     if (t.kind==='sealed') {this.log('Defeat the guardian to open the stairs.','warn');return;}
     if (t.kind==='chest') {
       t.point.open=true;
-      const offsets=[[.43,0],[-.42,0],[0,.43]];
+      const offsets=[[.43,0],[-.42,0],[0,.43],[0,-.43]];
       for(const [i,item] of t.point.contents.entries()){
         const [a,b]=offsets[i%offsets.length];
         this.addLoot(item,t.point.x+a,t.point.z+b);
@@ -636,11 +646,12 @@ export class Expedition {
       return;
     }
     if (t.kind==='altar') {
-      if (r.gold<t.price) { this.log('The altar requires '+t.price+' gold.','warn'); return; }
-      if (!this.receive({id:['bread','heal','greaterHeal'][t.point.used], safe:true})) {
+      const {id,price}=t.offer;
+      if (r.gold<price) { this.log('The altar requires '+price+' gold.','warn'); return; }
+      if (!this.receive({id,safe:true})) {
         this.log('Your pack is full.','warn'); return;
       }
-      r.gold-=t.price; r.stats.spent+=t.price; t.point.used++;
+      r.gold-=price; r.stats.spent+=price; t.point.used++;
       this.sound('coin'); this.emit('save'); return;
     }
     if (t.kind==='up' && r.depth===1) { this.finish(true); return; }
@@ -827,8 +838,7 @@ export class Expedition {
     if (d.boss) {
       if(r.depth===this.limit) this.addLoot({id:'light'},e.x,e.z);
       else {
-        this.receive({id:'coin',count:30+r.depth*2});
-        this.addLoot({id:'heal',safe:true},e.x,e.z);
+        this.receive({id:'coin',count:4+Math.floor(r.depth/5)});
         const {x,z}=this.floor.end;
         this.addLoot({id:'bread',count:2,safe:true},x,z);
         const arms=GUARDIAN_ARMS[r.depth];
