@@ -6,7 +6,9 @@ An original, single-player real-time 3D roguelike. Explore 30 floors, defeat six
 
 [Play Vaultlight on GitHub Pages](https://xander444.github.io/Vaultlight/).
 
-Choose **Easy**, **Medium**, or **Hard** when starting an expedition. Easy uses the former Medium rules. Medium uses the former Hard rules, with less starting food, fewer drops, less recovery from leveling, and more frequent enemy attacks. Hard doubles damage from enemy attacks after armor and other reductions, and enemies move 25% faster than on Medium. In-progress expeditions use the difficulty rules they started with and are marked Legacy.
+Choose **Easy**, **Medium**, or **Hard** when starting an expedition. Easy uses the former Medium rules. Medium uses the former Hard rules, with less starting food, fewer drops, less recovery from leveling, and more frequent enemy attacks. Hard doubles damage from enemy attacks after armor and other reductions, and enemies move 25% faster than on Medium. Expeditions started before version 2.2 use their original difficulty rules and are marked Legacy.
+
+Medium adds three regular enemies per floor, and Hard adds six. Extra enemies spawn across separate rooms, away from the arrival room and guardian arena. Floors already visited keep their original encounters.
 
 Runs open fullscreen where the browser allows it. The fullscreen button can switch between native fullscreen and a play screen that fills the tab.
 

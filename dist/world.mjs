@@ -112,6 +112,7 @@ export function spawnFoe(index, point, depth, id) {
 export function createFloor(seed, depth, difficulty = 'standard', maxDepth = DEPTH, difficultyVersion = DIFFICULTY_VERSION) {
   const legacy=maxDepth===LEGACY_DEPTH;
   const bossId=legacy?(depth===maxDepth?'warden':null):BOSS_FLOORS[depth];
+  const {rules,extraEnemies=0}=modeFor(difficulty,difficultyVersion);
   const r = random(seed ^ Math.imul(depth, 0x6a0b425));
   const grid = Array(WIDTH * HEIGHT).fill(0);
   const rooms = [];
@@ -165,10 +166,10 @@ export function createFloor(seed, depth, difficulty = 'standard', maxDepth = DEP
   function enemy(p, kind) { floor.enemies.push(spawnFoe(kind,p,depth,floor.nextId++)); }
   const entrySupply=point(rooms[0]);
   if (depth%2) loot(entrySupply, {id:'bread', safe:true});
+  const limit = Math.min(7, Math.floor(depth*1.1));
+  const lower = Math.max(0, limit-4);
   for (let i=1;i<rooms.length;i++) {
     const room = rooms[i];
-    const limit = Math.min(7, Math.floor(depth*1.1));
-    const lower = Math.max(0, limit-4);
     const threat = 1 + (r() < .2+depth*.07 ? 1 : 0) + (depth>4 && r()<.35 ? 1 : 0);
     if(!bossId || i!==8 || legacy) for(let j=0;j<threat;j++) enemy(point(room), between(r,lower,limit));
     if (r()<.85) loot(point(room),lootRoll(r,depth));
@@ -197,7 +198,15 @@ export function createFloor(seed, depth, difficulty = 'standard', maxDepth = DEP
     const stock=createMerchantStock(seed,depth);
     floor.merchant={...point(rooms[0]),stock,purse:16+depth};
   }
-  if (modeFor(difficulty,difficultyVersion).rules==='hard' && depth%4===2) floor.loot.shift();
+  if (rules==='hard' && depth%4===2) floor.loot.shift();
+
+  if (extraEnemies) {
+    const roomsWithSpace=rooms.slice(1,bossId?-1:rooms.length);
+    for (let i=0;i<extraEnemies;i++) {
+      const [room]=roomsWithSpace.splice(between(r,0,roomsWithSpace.length-1),1);
+      enemy(point(room),between(r,lower,limit));
+    }
+  }
   return floor;
 }
 

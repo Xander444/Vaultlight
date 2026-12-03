@@ -11,8 +11,9 @@ const LEGACY_MODES = {
 
 export const MODES = {
   story: { ...LEGACY_MODES.standard, name:'Easy', description:'The former Medium. Wounds heal slowly and the ascent draws pursuers.' },
-  standard: { ...LEGACY_MODES.hard, name:'Medium', description:'The former Hard. Scarcer supplies, faster enemy attacks, and more pursuers.' },
-  hard: { ...LEGACY_MODES.hard, description:'Enemies deal double damage and move 25% faster than on Medium.', foeDamage:2, foeSpeed:1.25 }
+  standard: { ...LEGACY_MODES.hard, name:'Medium', description:'Three extra enemies per floor. Scarcer supplies and more pursuers.', extraEnemies:3 },
+  hard: { ...LEGACY_MODES.hard, description:'Six extra enemies per floor. Enemies deal double damage and move 25% faster than on Medium.',
+    extraEnemies:6, foeDamage:2, foeSpeed:1.25 }
 };
 
 export function modeFor(id, version) {
