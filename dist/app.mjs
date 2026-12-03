@@ -1,7 +1,8 @@
 import { isWardenEnraged } from './encounters.mjs';
 import { ART, ITEMS, ITEM_LIST, RELICS, WEAPON_SPECIALS, CATEGORIES, FOES, themeAt } from './catalog.mjs';
+import { DIFFICULTY_VERSION, MODES, modeFor } from './difficulty.mjs';
 import { packCapacity, bagItem, clamp, dist, tile } from './world.mjs';
-import { Expedition, itemPresentation, MODES } from './game.mjs';
+import { Expedition, itemPresentation } from './game.mjs';
 import { VaultScene, drawMap } from './scene.mjs';
 import { Soundscape } from './audio.mjs';
 
@@ -58,6 +59,7 @@ function paintIcons(root=document){
 }
 const esc=(s)=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const time=(seconds)=>Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+const difficultyLabel=(id,version)=>modeFor(id,version).name+(version>=DIFFICULTY_VERSION?'':' (Legacy)');
 const seedCode=(seed)=>(seed>>>0).toString(36).toUpperCase().padStart(7,'0');
 const randomSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
 const itemArt=(d)=>'art/'+(d.shade===null?d.art??ART[d.type]:d.type+'-'+d.shade)+'.webp';
@@ -181,7 +183,7 @@ function showLanding() {
   $('#landing-difficulty').innerHTML=saved?'':difficultyChoices('landing-mode');
   const detail=$('#continue-detail');
   detail.hidden=!saved;
-  if(saved) detail.textContent=(MODES[saved.difficulty]?.name??'Medium')+' · Floor '+saved.depth;
+  if(saved) detail.textContent=difficultyLabel(saved.difficulty,saved.difficultyVersion)+' · Floor '+saved.depth;
   $('#start').innerHTML=svg('lantern')+(saved?' Continue expedition':' Begin expedition');
   syncPlayLayout();
 }
@@ -239,7 +241,7 @@ function renderCodex() {
 function renderRecords() {
   $('#records-content').innerHTML=records.length?
     '<div class="table-wrap"><table><thead><tr>'+['Result','Score','Depth','Slain','Time','Mode','Seed'].map(x=>'<th scope="col">'+x+'</th>').join('')+'</tr></thead><tbody>'+
-    records.map(e=>'<tr><td class="'+(e.win?'win':'loss')+'">'+(e.win?'Escaped':'Lost')+'</td><td>'+Number(e.score).toLocaleString()+'</td><td>'+Number(e.depth)+'</td><td>'+Number(e.kills)+'</td><td>'+time(e.time)+'</td><td>'+esc(MODES[e.mode]?.name??'Medium')+'</td><td><button class="text-button" data-seed="'+seedCode(e.seed)+'" title="Set this seed for a new run">'+seedCode(e.seed)+'</button></td></tr>').join('')+
+    records.map(e=>'<tr><td class="'+(e.win?'win':'loss')+'">'+(e.win?'Escaped':'Lost')+'</td><td>'+Number(e.score).toLocaleString()+'</td><td>'+Number(e.depth)+'</td><td>'+Number(e.kills)+'</td><td>'+time(e.time)+'</td><td>'+esc(difficultyLabel(e.mode,e.difficultyVersion))+'</td><td><button class="text-button" data-seed="'+seedCode(e.seed)+'" title="Set this seed for a new run">'+seedCode(e.seed)+'</button></td></tr>').join('')+
     '</tbody></table></div>':'<p class="empty-state">No completed expeditions yet.</p>';
 }
 function updateOptions() {
@@ -351,7 +353,7 @@ function renderHUD() {
   $('#boss').hidden=!(boss && boss.alert && dist(boss,p)<10);
   if(boss){
     $('#boss-name').textContent=FOES[boss.kind].name;
-    const enraged=isWardenEnraged(boss,r.difficulty);
+    const enraged=isWardenEnraged(boss,game.mode.rules);
     $('#boss-phase').hidden=!enraged;
     $('#boss').classList.toggle('enraged',enraged);
     $('#boss-meter').style.width=boss.hp/boss.maxHp*100+'%';
@@ -395,7 +397,7 @@ function openModal(name, data) {
     '<label>Auto-aim with keyboard and touch<input id="assist" type="checkbox" '+(options.assist?'checked':'')+'></label>'+
     '<p id="settings-note" class="muted">Difficulty and seed apply to the next expedition.</p>'+
     (game.run?'<p class="muted">Current seed <b>'+seedCode(game.run.seed)+'</b></p>':'')+'</div>';
-  if(name==='pause') body.innerHTML='<p>'+game.mode.name+' · Floor '+game.run.depth+' · Level '+game.run.level+' · '+seedCode(game.run.seed)+'</p><div class="dialog-buttons"><button class="primary" data-close>Resume</button><button class="secondary" data-dialog="help">How to play</button><button class="secondary" data-dialog="journal">Expedition log</button><button class="secondary" data-dialog="relics">Bound relics</button><button class="secondary" data-open-page="codex">Compendium</button><button class="secondary" data-dialog="settings">Settings</button><button class="secondary" data-quit>Save &amp; return to title</button></div>';
+  if(name==='pause') body.innerHTML='<p>'+difficultyLabel(game.run.difficulty,game.run.difficultyVersion)+' · Floor '+game.run.depth+' · Level '+game.run.level+' · '+seedCode(game.run.seed)+'</p><div class="dialog-buttons"><button class="primary" data-close>Resume</button><button class="secondary" data-dialog="help">How to play</button><button class="secondary" data-dialog="journal">Expedition log</button><button class="secondary" data-dialog="relics">Bound relics</button><button class="secondary" data-open-page="codex">Compendium</button><button class="secondary" data-dialog="settings">Settings</button><button class="secondary" data-quit>Save &amp; return to title</button></div>';
   if(name==='abandon'||name==='new-expedition') body.innerHTML=
     (name==='abandon'?'<p>Beginning again discards the current expedition and its pack.</p>':'')+
     difficultyChoices('modal-mode')+

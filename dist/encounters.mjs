@@ -43,32 +43,32 @@ const GUARDIANS = {
   }
 };
 
-export function isWardenEnraged(foe, difficulty) {
-  return difficulty!=='story' && foe.hp<=foe.maxHp*(difficulty==='hard' ? .63 : .51);
+export function isWardenEnraged(foe, rules) {
+  return rules!=='story' && foe.hp<=foe.maxHp*(rules==='hard' ? .63 : .51);
 }
 
-export function planFoeAttack(foe,def,angle,gap,time,difficulty,target) {
+export function planFoeAttack(foe,def,angle,gap,time,rules,target) {
   const turn=foe.attackCount??0;
   foe.attackCount=turn+1;
   let pattern;
   const guardian=GUARDIANS[def.id];
   if(guardian){
-    const frenzy=isWardenEnraged(foe,difficulty);
+    const frenzy=isWardenEnraged(foe,rules);
     let name=guardian.rotation[(turn+(frenzy?1:0))%guardian.rotation.length];
     const first=guardian.moves[name];
     if(!first.target && !first.volley && gap>first.range+.22) name=guardian.distant;
     const spec=guardian.moves[name];
     pattern={...spec,name,frenzy,wind:spec.wind*(frenzy?.91:1)};
   } else if(def.boss){
-    const frenzy=isWardenEnraged(foe,difficulty);
+    const frenzy=isWardenEnraged(foe,rules);
     const cycle=frenzy?FRENZY:OPENING;
-    let name=difficulty==='story'?(gap>def.reach?'crown':'cleave'):cycle[turn%cycle.length];
+    let name=rules==='story'?(gap>def.reach?'crown':'cleave'):cycle[turn%cycle.length];
     if(name==='cleave'&&gap>3.1)name=turn%2===0?'lance':'crown';
     const spec=WARDEN[name];
     pattern={...spec,name,frenzy,wind:spec.wind*(frenzy?.9:1),volley:name==='crown'?(frenzy?12:10):0};
   } else if(def.range){
     pattern={name:'cast',shape:'lane',range:def.range+2.3,width:.40,wind:def.wind,power:1,tint:'#ff965f'};
-  } else if(def.id==='knight'&&difficulty==='hard'&&turn%2===1){
+  } else if(def.id==='knight'&&rules==='hard'&&turn%2===1){
     pattern={name:'thrust',shape:'lane',range:3.25,width:.42,wind:.66,power:1.14,tint:'#ff795e'};
   } else {
     pattern={name:'strike',shape:'cone',range:def.reach+.37,half:def.id==='shade'?1.08:.96,

@@ -1,4 +1,5 @@
 import { ITEMS, ITEM_LIST, MYSTERY, APPEARANCES, FOES, DEPTH, LEGACY_DEPTH, BOSS_FLOORS, SHRINE_FLOORS } from './catalog.mjs';
+import { DIFFICULTY_VERSION, modeFor } from './difficulty.mjs';
 
 export const WIDTH = 42;
 export const HEIGHT = 34;
@@ -44,7 +45,7 @@ export function createRun(seed, difficulty = 'standard') {
     itemTypes[type].forEach((item, i) => { appearance[item.id] = order[i]; });
   }
   const run = {
-    seed, difficulty, maxDepth:DEPTH, depth: 1, deepest: 1, clock: 0, gold: 0, xp: 0, level: 1,
+    seed, difficulty, difficultyVersion:DIFFICULTY_VERSION, maxDepth:DEPTH, depth: 1, deepest: 1, clock: 0, gold: 0, xp: 0, level: 1,
     kills: 0, lantern: false, floors: {}, known: {heal:true}, appearance, relics: [], titheKills: 0,
     bag: [], packUpgrades: [], quick: [null,null,null,null], equipment: {weapon: null, armor: null, ring: null}, nextUid: 1,
     player: { x:0,z:0,hp:62,maxHp:62,food:92,strength:0,weak:0,fx:{},angle:0 },
@@ -54,8 +55,9 @@ export function createRun(seed, difficulty = 'standard') {
   const coat = addItem(run, 'leather', { safe: true });
   run.equipment.weapon = blade.uid;
   run.equipment.armor = coat.uid;
-  run.quick[0] = addItem(run, 'heal', {count:difficulty==='story'?2:1, safe:true}).uid;
-  run.quick[1] = addItem(run, 'bread', {count: difficulty==='hard' ? 1 : 2, safe:true}).uid;
+  const rules=modeFor(difficulty,run.difficultyVersion).rules;
+  run.quick[0] = addItem(run, 'heal', {safe:true}).uid;
+  run.quick[1] = addItem(run, 'bread', {count:rules==='hard'?1:2, safe:true}).uid;
   return run;
 }
 export function addItem(run, id, options = {}) {
@@ -107,7 +109,7 @@ export function spawnFoe(index, point, depth, id) {
     angle:0, fx:{}, alert:false, cooldown: .7, wind:0, route: null, hitUntil:0
   };
 }
-export function createFloor(seed, depth, difficulty = 'standard', maxDepth = DEPTH) {
+export function createFloor(seed, depth, difficulty = 'standard', maxDepth = DEPTH, difficultyVersion = DIFFICULTY_VERSION) {
   const legacy=maxDepth===LEGACY_DEPTH;
   const bossId=legacy?(depth===maxDepth?'warden':null):BOSS_FLOORS[depth];
   const r = random(seed ^ Math.imul(depth, 0x6a0b425));
@@ -195,9 +197,7 @@ export function createFloor(seed, depth, difficulty = 'standard', maxDepth = DEP
     const stock=createMerchantStock(seed,depth);
     floor.merchant={...point(rooms[0]),stock,purse:16+depth};
   }
-  if (difficulty==='hard' && depth>1) {
-    if (depth%4===2) floor.loot.shift();
-  }
+  if (modeFor(difficulty,difficultyVersion).rules==='hard' && depth%4===2) floor.loot.shift();
   return floor;
 }
 

@@ -6,7 +6,9 @@ An original, single-player real-time 3D roguelike. Explore 30 floors, defeat six
 
 [Play Vaultlight on GitHub Pages](https://xander444.github.io/Vaultlight/).
 
-Choose **Easy**, **Medium**, or **Hard** when starting an expedition. Easy gives extra healing and lowers enemy damage. Medium raises hunger and slows recovery. Hard also starts with less food, reduces drops and recovery from leveling, and makes foes attack more often. Runs open fullscreen where the browser allows it. The fullscreen button can switch between native fullscreen and a play screen that fills the tab.
+Choose **Easy**, **Medium**, or **Hard** when starting an expedition. Easy uses the former Medium rules. Medium uses the former Hard rules, with less starting food, fewer drops, less recovery from leveling, and more frequent enemy attacks. Hard doubles damage from enemy attacks after armor and other reductions, and enemies move 25% faster than on Medium. In-progress expeditions use the difficulty rules they started with and are marked Legacy.
+
+Runs open fullscreen where the browser allows it. The fullscreen button can switch between native fullscreen and a play screen that fills the tab.
 
 Vaultlight runs in a modern browser with WebGL 2 and hardware acceleration. To play from this checkout, run `python3 -m http.server 8080 --directory dist` in the repository root and open `http://localhost:8080`. Progress stays in the browser.
 
@@ -54,7 +56,7 @@ Touch players have a movement pad and action controls on the dungeon screen. The
 
 ## Combat in v1.4
 
-Enemy windups show the shape of the incoming attack on the floor. Step out of the marked cone or lane, or time your dash around the moment it strikes. On Medium and Hard, the Hollow Warden gains a second, staggered projectile volley when enraged. Hard shortens the invulnerable portion of each dash and lowers the amount healed when you level up.
+Enemy windups show the shape of the incoming attack on the floor. Step out of the marked cone or lane, or time your dash around the moment it strikes. The Hollow Warden gains a second, staggered projectile volley when enraged. On Medium and Hard, guardians enrage sooner, the invulnerable portion of each dash is shorter, and leveling up restores less vitality.
 
 Weapon hits show damage numbers. Dashes, spell impacts, and enemy defeats have distinct effects. The game follows your browser's reduced-motion preference.
 
@@ -81,7 +83,7 @@ Regular relic shrines appear on floors 2, 4, 7, 9, 12, 14, 17, 19, 22, 24, 27, a
 | Bitter Salt | Break the first triggered trap on each floor without harm. |
 | Grave Tithe | Recover seven satiety for every four kills after taking this relic. |
 
-After recovering the Vaultlight, gates may close and new passages open. The map highlights discovered new passages in green and old gates in red. On Medium and Hard, carrying the lantern drains food faster and waiting draws pursuers. Most magical rings also increase food consumption in those modes.
+After recovering the Vaultlight, gates may close and new passages open. The map highlights discovered new passages in green and old gates in red. Carrying the lantern drains food faster and waiting draws pursuers. Most magical rings also increase food consumption.
 
 ### Design references
 

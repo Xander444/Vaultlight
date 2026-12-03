@@ -1,4 +1,5 @@
 import { inAttack, isWardenEnraged, planFoeAttack } from './encounters.mjs';
+import { modeFor } from './difficulty.mjs';
 import { ITEMS, ITEM_LIST, RELICS, WEAPON_SPECIALS, MYSTERY, APPEARANCES, SINGULAR, FOES, GUARDIAN_ARMS, LEGACY_DEPTH, PALETTE } from './catalog.mjs';
 import { WIDTH, HEIGHT, clamp, dist, tile, random, createRun, createFloor, resaleValue, addRelicShrine, addPackCache, packCapacity, altarOffer, changeEscapeRoutes, addItem, bagItem, removeItem, spendItem, lootRoll, spawnFoe, clearAt, visible, distanceField, reveal } from './world.mjs';
 
@@ -15,14 +16,6 @@ export const SWORD_MOVES = {
 };
 const COMBO = ['cut','return','cleave'];
 export const isSword = (id) => id === 'sword' || id === 'greatblade';
-export const MODES = {
-  story: { name:'Easy', description:'Extra healing. Foes hit less.',
-    harm:.68, food:.73, power:1.18, recovery:1.14, awareness:.9, dash:1.3, dashGuard:.17, rest:.42, levelHeal:18, drop:.39, patrol:0, pursuit:0 },
-  standard: { name:'Medium', description:'Food runs out faster. Wounds heal slowly.',
-    harm:1.23, food:1.51, power:1, recovery:.9, awareness:1.09, dash:1.5, dashGuard:.155, rest:.19, levelHeal:10, drop:.32, patrol:64, pursuit:1 },
-  hard: { name:'Hard', description:'Scarce supplies. Pursuers punish delay.',
-    harm:1.61, food:1.96, power:1, recovery:.76, awareness:1.25, dash:1.71, dashGuard:.135, rest:.065, levelHeal:5, drop:.23, patrol:42, pursuit:2 }
-};
 const EFFECTS = {
   muddle:'Confused', visions:'Hallucinating', poison:'Poisoned', truesight:'True sight',
   haste:'Hastened', blind:'Blinded', float:'Levitating', sleep:'Asleep', lamp:'Bright light', feint:'Silver Feint', bulwark:'Bulwark', lastInch:'Last Inch ready'
@@ -50,7 +43,7 @@ export class Expedition {
   get floor() { return this.run?.floors[this.run.depth]; }
   get limit() { return this.run.maxDepth; }
   get guardian() { return this.floor.enemies.find(e=>FOES[e.kind].boss && e.hp>0); }
-  get mode() { return MODES[this.run.difficulty] ?? MODES.standard; }
+  get mode() { return modeFor(this.run.difficulty,this.run.difficultyVersion); }
   start(seed, mode) {
     this.run = createRun(seed, mode);
     this.prepareFloor('start');
@@ -59,6 +52,7 @@ export class Expedition {
   }
   resume(run) {
     this.run = run;
+    run.difficultyVersion ??= 1;
     run.maxDepth ??= LEGACY_DEPTH;
     run.relics ??= [];
     run.titheKills ??= 0;
@@ -87,7 +81,7 @@ export class Expedition {
   }
   prepareFloor(entrance) {
     const r = this.run;
-    r.floors[r.depth] ??= createFloor(r.seed, r.depth, r.difficulty, this.limit);
+    r.floors[r.depth] ??= createFloor(r.seed, r.depth, r.difficulty, this.limit, r.difficultyVersion);
     if (entrance) Object.assign(this.p, this.floor[entrance]);
     this.resetTransient();
     this.rng = random(r.seed ^ (r.depth * 0x1837ba) ^ Math.floor(r.clock * 500));
@@ -102,7 +96,7 @@ export class Expedition {
         floor.returned=true;
         const rooms=[floor.rooms[3],floor.rooms[5],floor.rooms[1]]
           .filter(room=>Math.hypot(room.cx-this.p.x,room.cz-this.p.z)>6);
-        this.spawnPursuers(rooms.slice(0,r.difficulty==='hard'?3:2));
+        this.spawnPursuers(rooms.slice(0,this.mode.rules==='hard'?3:2));
       }
       if (this.mode.patrol && floor.escape.nextPatrol===null) floor.escape.nextPatrol=r.clock+this.mode.patrol;
       if(changed && floor.escape.shortcut.length) this.log(floor.escape.sealed.length?
@@ -514,9 +508,10 @@ export class Expedition {
   metabolism() {
     const r=this.run,p=this.p;
     const ring=this.gear('ring');
-    const magic=ring && ITEMS[ring.id].passive && r.difficulty!=='story';
+    const hungerPressure=this.mode.rules!=='story';
+    const magic=ring && ITEMS[ring.id].passive && hungerPressure;
     const ringRate=this.passive('hunger') ? .48 : this.passive('regen') || magic ? 1.18 : 1;
-    const rate=ringRate*this.mode.food*(this.hasRelic('ration')?.78:1)*(r.lantern && r.difficulty!=='story'?1.24:1);
+    const rate=ringRate*this.mode.food*(this.hasRelic('ration')?.78:1)*(r.lantern && hungerPressure?1.24:1);
     p.food=Math.max(0,p.food-.245*rate);
     if(p.food<=20 && !p.hungerWarn) {p.hungerWarn=true;this.log('Your strength is fading. Eat something.','warn');}
     if(p.food>20) p.hungerWarn=false;
@@ -807,7 +802,7 @@ export class Expedition {
   damageFoe(e, amount, impact=null) {
     if (e.hp<=0) return;
     const d=FOES[e.kind], p=this.p, r=this.run;
-    const wasEnraged=d.boss&&isWardenEnraged(e,r.difficulty);
+    const wasEnraged=d.boss&&isWardenEnraged(e,this.mode.rules);
     if(!e.hitUntil && !impact?.dot && this.hasRelic('quarry')) amount*=1.25;
     const damage=Math.min(e.hp,Math.max(1,Math.round(amount*(.9+this.rng()*.2))));
     e.hp-=damage;
@@ -816,7 +811,7 @@ export class Expedition {
     else { this.visual('hit',e.x,e.z,d.color); this.sound('hit'); }
     if (!impact?.dot) this.visual('damageNumber',e.x,e.z,impact?.tint??'#ffe0a6',{amount:damage,heavy:impact?.heavy,elite:d.boss});
     if (e.hp>0) {
-      if (d.boss&&!wasEnraged&&isWardenEnraged(e,r.difficulty)) {
+      if (d.boss&&!wasEnraged&&isWardenEnraged(e,this.mode.rules)) {
         this.visual('wardenPhase',e.x,e.z,'#ff83aa',{range:2.9});
         this.log(d.name+' is enraged.','warn');
         this.sound('wardenPhase');
@@ -861,10 +856,10 @@ export class Expedition {
     }
   }
   nextLevel() { return Math.round(28 + (this.run.level-1)*17 + (this.run.level-1)**1.3*2); }
-  damagePlayer(raw,cause,bypass=false,trait=null) {
+  damagePlayer(raw,cause,hazard=false,trait=null) {
     const p=this.p,r=this.run;
     if (this.phase!=='playing') return false;
-    if (!bypass && this.dodge.remaining && r.clock<(this.dodge.guardUntil??0)) {
+    if (!hazard && this.dodge.remaining && r.clock<(this.dodge.guardUntil??0)) {
       if (this.hasRelic('lastInch') && !this.dodge.perfect) {
         this.dodge.perfect=true;
         this.buff(p,'lastInch',4);
@@ -873,13 +868,16 @@ export class Expedition {
       }
       return false;
     }
-    if (!bypass && (this.run.clock<this.hurtUntil || this.status(p,'feint'))) return false;
+    if (!hazard && (this.run.clock<this.hurtUntil || this.status(p,'feint'))) return false;
+    const mode=this.mode;
     const armor=this.gear('armor');
     const guard=(ITEMS[armor?.id] ?? EMPTY_ARMOR).guard+(armor?.bonus ?? 0)+(this.passive('guard') ? 2 : 0)+(this.hasRelic('carapace')?2:0);
-    const damage=Math.max(1,Math.round((raw*this.mode.harm-(bypass?0:guard))*(!bypass&&this.status(p,'bulwark')?.3:1)));
+    const afterArmor=raw*mode.harm-(hazard?0:guard);
+    const mitigation=!hazard&&this.status(p,'bulwark')?.3:1;
+    const damage=Math.max(1,Math.round(afterArmor*mitigation))*(hazard?1:mode.foeDamage);
     p.hp=Math.max(0,p.hp-damage);
     p.lastHit=r.clock;
-    if (!bypass) this.hurtUntil=r.clock+.37;
+    if (!hazard) this.hurtUntil=r.clock+.37;
     this.sound('hurt'); this.visual('hurt',p.x,p.z,'#ff644c');
     this.visual('damageNumber',p.x,p.z,'#ff7966',{amount:damage,player:true,heavy:damage>15});
     if (trait==='poison') this.buff(p,'poison',5);
@@ -905,8 +903,9 @@ export class Expedition {
     const gap=dist(e,p);
     const line=gap<14 && visible(f,e.x,e.z,p.x,p.z);
     const trait=this.status(e,'null') ? null : d.trait;
+    const mode=this.mode;
     const awareness=this.passive('stealth')?3.4:this.passive('alarm')?12:6.7;
-    if (line && gap<awareness*this.mode.awareness) e.alert=true;
+    if (line && gap<awareness*mode.awareness) e.alert=true;
     if (!e.alert) return;
     let angle=Math.atan2(p.x-e.x,p.z-e.z);
     if (e.wind) {
@@ -914,8 +913,8 @@ export class Expedition {
       const attack=e.attack;
       e.wind=0;
       e.attack=null;
-      const frenzy=d.boss&&isWardenEnraged(e,this.run.difficulty);
-      e.cooldown=time+(frenzy?.9:d.boss?1.12:1.22)*this.mode.recovery;
+      const frenzy=d.boss&&isWardenEnraged(e,mode.rules);
+      e.cooldown=time+(frenzy?.9:d.boss?1.12:1.22)*mode.recovery;
       if(attack) this.resolveFoeAttack(e,d,attack,trait);
       return;
     }
@@ -923,7 +922,7 @@ export class Expedition {
     const reach=d.range ?? d.reach;
     if (line && gap<(d.boss?8.2:reach) && !retreat && !muddle && e.cooldown<time) {
       e.angle=angle;
-      e.attack=planFoeAttack(e,d,angle,gap,time,this.run.difficulty,p);
+      e.attack=planFoeAttack(e,d,angle,gap,time,mode.rules,p);
       e.wind=e.attack.release;
       if(d.boss || d.id==='knight') this.sound('enemyWindup');
       return;
@@ -943,7 +942,7 @@ export class Expedition {
     if (muddle) angle+=Math.sin(time*7+e.id)*2.83;
     e.angle=angle;
     const slow=this.status(e,'slow')?.44:1, fast=this.status(e,'fast')?1.6:1;
-    const pace=d.speed*slow*fast*dt;
+    const pace=d.speed*mode.foeSpeed*slow*fast*dt;
     this.move(e,Math.sin(angle)*pace,Math.cos(angle)*pace,d.boss?.38:.23);
   }
   resolveFoeAttack(e,def,attack,trait) {
@@ -978,7 +977,7 @@ export class Expedition {
     this.sound(win?'level':'death');
     const r=this.run;
     const score=r.deepest*120+r.kills*22+r.gold+(win?1800:0);
-    this.emit('end',{win,cause,score,depth:r.deepest,kills:r.kills,time:Math.round(r.clock),gold:r.gold,seed:r.seed,mode:r.difficulty});
+    this.emit('end',{win,cause,score,depth:r.deepest,kills:r.kills,time:Math.round(r.clock),gold:r.gold,seed:r.seed,mode:r.difficulty,difficultyVersion:r.difficultyVersion});
   }
   blink() {
     const rooms=this.floor.rooms.filter(room=>Math.hypot(room.cx-this.p.x,room.cz-this.p.z)>5);
