@@ -1,10 +1,13 @@
 const WARDEN = {
   cleave: {shape:'cone', range:3.05, half:1.05, wind:.59, power:1.12, tint:'#ff7159'},
   lance: {shape:'lane', range:7.4, width:.62, wind:.77, power:1.24, tint:'#ff875b'},
+  rupture: {shape:'ring', range:2.65, wind:.88, power:1.17, tint:'#fc91bb', target:true},
   crown: {shape:'ring', range:2.75, wind:.86, power:.88, tint:'#f68bc0'}
 };
 const OPENING = ['cleave','lance','crown'];
 const FRENZY = ['lance','crown','cleave','crown'];
+const EMPOWERED_OPENING = ['cleave','lance','rupture','crown'];
+const EMPOWERED_FRENZY = ['lance','crown','rupture','cleave','crown'];
 
 const GUARDIANS = {
   bellkeeper: {
@@ -44,7 +47,8 @@ const GUARDIANS = {
 };
 
 export function isWardenEnraged(foe, rules) {
-  return rules!=='story' && foe.hp<=foe.maxHp*(rules==='hard' ? .63 : .51);
+  if (foe.empowered) return foe.hp<=foe.maxHp*(rules==='hard'?.7:.58);
+  return rules!=='story' && foe.hp<=foe.maxHp*(rules==='hard'?.63:.51);
 }
 
 export function planFoeAttack(foe,def,angle,gap,time,rules,target) {
@@ -61,8 +65,8 @@ export function planFoeAttack(foe,def,angle,gap,time,rules,target) {
     pattern={...spec,name,frenzy,wind:spec.wind*(frenzy?.91:1)};
   } else if(def.boss){
     const frenzy=isWardenEnraged(foe,rules);
-    const cycle=frenzy?FRENZY:OPENING;
-    let name=rules==='story'?(gap>def.reach?'crown':'cleave'):cycle[turn%cycle.length];
+    const cycle=foe.empowered?(frenzy?EMPOWERED_FRENZY:EMPOWERED_OPENING):(frenzy?FRENZY:OPENING);
+    let name=rules==='story' && !foe.empowered?(gap>def.reach?'crown':'cleave'):cycle[turn%cycle.length];
     if(name==='cleave'&&gap>3.1)name=turn%2===0?'lance':'crown';
     const spec=WARDEN[name];
     pattern={...spec,name,frenzy,wind:spec.wind*(frenzy?.9:1),volley:name==='crown'?(frenzy?12:10):0};

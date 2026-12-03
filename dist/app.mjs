@@ -331,7 +331,7 @@ function renderHUD() {
   view.classList.toggle('dreaming',game.status(p,'visions'));
   $('#location').textContent=themeAt(r.depth,game.limit).name;
   $('#floor-indicator').textContent='FLOOR '+String(r.depth).padStart(2,'0')+' / '+String(game.limit).padStart(2,'0')+' · '+game.mode.name.toUpperCase();
-  $('#objective').hidden=!r.lantern;
+  $('#objective').hidden=!game.carryingVaultlight;
   const escape=game.floor.escape;
   $('#escape-legend').hidden=!escape;
   const pursuit=$('#pursuit-timer');
@@ -367,7 +367,7 @@ function help() {
     ['Interact',k(['E'])+' or tap prompt'],
     ['Search for traps',k(['Q'])],['Open pack',k(['I'])],['Open map',k(['M'])],['Use quick slots',k(['1','2','3','4'])],['Pause',k(['Esc'])]
   ];
-  return '<p>New expeditions descend 30 procedural floors. A guardian seals the stairs every five floors. Take the Vaultlight from the Hollow Warden and use the lifts on the way back.</p><div class="control-list">'+
+  return '<p>New expeditions descend 30 procedural floors. A guardian seals the stairs every five floors. After defeating the Hollow Warden, interact with the Vaultlight to take it. Every living enemy on the current floor will come after you while you carry it.</p><div class="control-list">'+
     controls.map(([a,b])=>'<div><span>'+a+'</span><span>'+b+'</span></div>').join('')+
     '</div><p>Purple shrines offer a choice of one relic. Rare merchants buy unequipped gear and sell supplies. On the ascent, green map tiles mark new passages and red marks sealed routes.</p><p style="margin-top:8px">With a sword equipped, tap or hold Attack for a three-hit combo. Attack as you dash for a dash strike. Each weapon has a chargeable ability. Check the pack for details.</p><p style="margin-top:8px">Walk over loot to collect it. Satchels and rucksacks add pack slots as soon as you pick them up. Equip gear and assign quick slots from the pack. Watch for red attack zones and eat before your satiety runs out.</p><p class="muted" style="margin-top:8px">On touchscreens, the movement pad and action buttons appear inside the dungeon. Menus pause the action.</p>'+
     (helpFromPause?'<div class="dialog-buttons"><button class="secondary" data-dialog="pause">Back to pause menu</button></div>':'');
@@ -470,7 +470,9 @@ function renderPack(focus=null,scroll=null) {
     const it=game.gear(slot);
     return '<span>'+esc(it?itemPresentation(r,it).name:slot[0].toUpperCase()+slot.slice(1)+' slot empty')+'</span>';
   }).join('');
-  body.innerHTML='<div class="pack-info">'+equipment+'<span>'+r.bag.length+' / '+packCapacity(r)+' slots used</span></div>'+
+  const quest=game.carryingVaultlight?'<div class="quest-carry">'+art(itemPresentation(r,r.vaultlight),'pack-thumb')+
+    '<div><b>Vaultlight secured</b><small>Quest slot · Enemies on this floor are hunting you.</small></div></div>':'';
+  body.innerHTML='<div class="pack-info">'+equipment+'<span>'+r.bag.length+' / '+packCapacity(r)+' slots used</span></div>'+quest+
     (r.bag.length ? '<div class="pack-split"><div class="pack-items" aria-label="Items">'+r.bag.map(i=>{
       const d=itemPresentation(r,i);
       return '<button class="pack-row '+(i===item?'selected':'')+'" aria-pressed="'+(i===item)+'" data-select-item="'+i.uid+'">'+art(d,'pack-thumb')+'<b>'+esc(d.name)+'</b><small>'+

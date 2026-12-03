@@ -46,7 +46,7 @@ export function createRun(seed, difficulty = 'standard') {
   }
   const run = {
     seed, difficulty, difficultyVersion:DIFFICULTY_VERSION, maxDepth:DEPTH, depth: 1, deepest: 1, clock: 0, gold: 0, xp: 0, level: 1,
-    kills: 0, lantern: false, floors: {}, known: {heal:true}, appearance, relics: [], titheKills: 0,
+    kills: 0, vaultlight: null, floors: {}, known: {heal:true}, appearance, relics: [], titheKills: 0,
     bag: [], packUpgrades: [], quick: [null,null,null,null], equipment: {weapon: null, armor: null, ring: null}, nextUid: 1,
     player: { x:0,z:0,hp:62,maxHp:62,food:92,strength:0,weak:0,fx:{},angle:0 },
     log: [], stats: {found:0,spent:0}
@@ -83,7 +83,7 @@ export function removeItem(run, item) {
   run.quick = run.quick.map(id => id === item.uid ? null : id);
 }
 export function spendItem(run, item) { if (--item.count <= 0) removeItem(run, item); }
-export function lootRoll(r, depth) {
+export function lootRoll(r, depth, extraHealingChance = 0) {
   const roll = r();
   if (roll < .055) return { id:'coin', count:between(r,4,9+Math.floor(depth/5)) };
   if (roll < .175) return { id:r()<.65?'bread':'fruit' };
@@ -91,6 +91,7 @@ export function lootRoll(r, depth) {
   const slot = roll < .41 ? 'potion' : roll < .6 ? 'scroll' : roll < .72 ? 'weapon' : roll < .83 ? 'armor' : roll < .92 ? 'ring' : 'wand';
   const pool = slot==='potion'?otherPotions:itemTypes[slot];
   const def = pick(r, pool.filter(i => (i.min ?? 1) <= depth));
+  if (roll < .2+extraHealingChance) return { id:'heal' };
   const gear = ['weapon','armor','ring'].includes(slot) && !def.consumable;
   const cursed = gear && r() < (depth === 1 ? .025 : .095);
   return {
@@ -109,10 +110,20 @@ export function spawnFoe(index, point, depth, id) {
     angle:0, fx:{}, alert:false, cooldown: .7, wind:0, route: null, hitUntil:0
   };
 }
+export function strengthenWarden(floor) {
+  if (floor.depth!==DEPTH) return;
+  const warden=floor.enemies.find(e=>FOES[e.kind].id==='warden' && e.hp>0);
+  if (!warden || warden.empowered) return;
+  const healthRatio=warden.hp/warden.maxHp;
+  warden.maxHp+=80;
+  warden.hp=Math.ceil(healthRatio*warden.maxHp);
+  warden.empowered=true;
+}
+
 export function createFloor(seed, depth, difficulty = 'standard', maxDepth = DEPTH, difficultyVersion = DIFFICULTY_VERSION) {
   const legacy=maxDepth===LEGACY_DEPTH;
   const bossId=legacy?(depth===maxDepth?'warden':null):BOSS_FLOORS[depth];
-  const {rules,extraEnemies=0}=modeFor(difficulty,difficultyVersion);
+  const {rules,extraEnemies=0,extraHealingChance}=modeFor(difficulty,difficultyVersion);
   const r = random(seed ^ Math.imul(depth, 0x6a0b425));
   const grid = Array(WIDTH * HEIGHT).fill(0);
   const rooms = [];
@@ -172,9 +183,9 @@ export function createFloor(seed, depth, difficulty = 'standard', maxDepth = DEP
     const room = rooms[i];
     const threat = 1 + (r() < .2+depth*.07 ? 1 : 0) + (depth>4 && r()<.35 ? 1 : 0);
     if(!bossId || i!==8 || legacy) for(let j=0;j<threat;j++) enemy(point(room), between(r,lower,limit));
-    if (r()<.85) loot(point(room),lootRoll(r,depth));
+    if (r()<.85) loot(point(room),lootRoll(r,depth,extraHealingChance));
     if (i===1 || i===5 || r()<.25) {
-      const contents = [lootRoll(r,depth), lootRoll(r,depth)];
+      const contents = [lootRoll(r,depth,extraHealingChance),lootRoll(r,depth,extraHealingChance)];
       if (depth===1 && i===1) {
         const starter=pick(random(seed^0x1ac54),['hammer','knife','spear','bow']);
         contents[0]={id:starter,safe:true};
@@ -192,6 +203,7 @@ export function createFloor(seed, depth, difficulty = 'standard', maxDepth = DEP
       const warden=floor.enemies.at(-1);
       warden.maxHp+=175;
       warden.hp=warden.maxHp;
+      strengthenWarden(floor);
     }
   }
   if (!legacy && merchantFloors(seed).includes(depth)){
@@ -356,12 +368,12 @@ export function clearAt(floor,x,z,radius=.22) {
   return x0 >= 0 && z0 >= 0 && x1 < WIDTH && z1 < HEIGHT &&
     floor.grid[z0*WIDTH+x0] && floor.grid[z0*WIDTH+x1] && floor.grid[z1*WIDTH+x0] && floor.grid[z1*WIDTH+x1];
 }
-export function visible(floor,x,z,tx,tz) {
+export function visible(floor,x,z,tx,tz,radius=.015) {
   const d = Math.hypot(tx-x,tz-z);
   const steps = Math.ceil(d*3);
   for (let i=1;i<steps;i++) {
     const f = i/steps;
-    if (!clearAt(floor,x+(tx-x)*f,z+(tz-z)*f,.015)) return false;
+    if (!clearAt(floor,x+(tx-x)*f,z+(tz-z)*f,radius)) return false;
   }
   return true;
 }

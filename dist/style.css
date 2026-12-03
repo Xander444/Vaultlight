@@ -196,6 +196,8 @@ dialog::backdrop{background:#080807bb;backdrop-filter:blur(3px)}
 .options input[type=checkbox]{accent-color:#c89d60;height:19px;width:19px}
 .pack-info{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 12px}
 .pack-info span{font-size:.81rem;color:#d0baa0}
+.quest-carry{display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:8px;border:1px solid #3e6e62;border-radius:5px;background:#102723;color:#c4ede0}
+.quest-carry small{display:block;margin-top:3px}
 .pack-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:13px}
 .pack-items{display:flex;flex-direction:column;gap:5px;max-height:360px;overflow:auto;padding:2px 4px 3px 2px}
 .pack-row{display:flex;align-items:center;gap:7px;text-align:left;min-height:42px;background:#191815;border:1px solid #3b3428;border-radius:4px;padding:2px 5px;min-width:0;font-size:.77rem}

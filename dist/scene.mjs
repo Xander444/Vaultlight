@@ -247,6 +247,19 @@ function stairMarker(color, up) {
   if(up) obj.rotation.y=Math.PI;
   return obj;
 }
+function vaultlightModel() {
+  const lantern=new T.Group();
+  const brass=plain('#b59962'), frame=plain('#455952');
+  shape(lantern,cylinder,brass,0,.053,0,.34,.10,.34);
+  shape(lantern,cylinder,brass,0,.405,0,.34,.083,.34);
+  shape(lantern,gem,plain('#79fee0',true),0,.23,0,.22,.32,.22);
+  for(const x of [-.12,.12]) for(const z of [-.12,.12])
+    shape(lantern,box,frame,x,.23,z,.034,.34,.034);
+  for(const x of [-.069,.069]) shape(lantern,box,brass,x,.477,0,.032,.087,.034);
+  shape(lantern,box,brass,0,.524,0,.153,.031,.034);
+  return lantern;
+}
+
 function character(hero, tint, index=0) {
   const g=new T.Group();
   const body=new T.Group();g.add(body);
@@ -317,8 +330,12 @@ function character(hero, tint, index=0) {
       shape(gear,box,'#bca18f',0,.074,.16,.21,.07,.1);
     }
     if(hero){
-      shape(body,box,dark,-.39,.47,-.04,.19,.29,.2);
-      shape(body,gem,accent,-.39,.47,.015,.165,.24,.155);
+      pieces.travelLantern=new T.Group();body.add(pieces.travelLantern);
+      shape(pieces.travelLantern,box,dark,-.39,.47,-.04,.19,.29,.2);
+      shape(pieces.travelLantern,gem,accent,-.39,.47,.015,.165,.24,.155);
+      pieces.vaultlight=vaultlightModel();
+      pieces.vaultlight.position.set(-.49,.28,.10);
+      pieces.vaultlight.visible=false;body.add(pieces.vaultlight);
     }
   }
   return {g,body,pieces};
@@ -703,7 +720,7 @@ export class VaultScene {
     });
   }
   poseHero(game,t) {
-    const p=game.p, hero=this.hero, {arm,gear,cloak,leftLeg,rightLeg}=hero.pieces;
+    const p=game.p, hero=this.hero, {arm,gear,cloak,leftLeg,rightLeg,travelLantern,vaultlight}=hero.pieces;
     const charge=game.combat.charge, move=game.combat.move, dashing=game.dodge.remaining>0;
     const moving=this.lastPos && Math.hypot(p.x-this.lastPos.x,p.z-this.lastPos.z)>.012;
     const gait=moving ? Math.sin(t*18) : 0;
@@ -721,6 +738,9 @@ export class VaultScene {
     leftLeg.rotation.x=dashing?.49:gait*.34;
     rightLeg.rotation.x=dashing?-.43:-gait*.34;
     cloak.rotation.x=dashing?-.52:-Math.abs(gait)*.07;
+    vaultlight.visible=game.carryingVaultlight;
+    travelLantern.visible=!vaultlight.visible;
+    vaultlight.rotation.z=dashing?-.23:gait*.13;
     arm.rotation.set(game.hasSword()?-.28:-clamp((game.attackUntil-t)/.7,0,1)*1.45,.43,-.11);
     this.chargeRing.visible=Boolean(charge);
     if(charge){
@@ -750,7 +770,8 @@ export class VaultScene {
     const glow=plain(color,true);
     const edge=discMesh(ring,color,.46);edge.scale.setScalar(.39);edge.position.y=.026;g.add(edge);
     const hover=new T.Group();g.add(hover);
-    if(item.type==='potion') {
+    if(item.id==='light') hover.add(vaultlightModel());
+    else if(item.type==='potion') {
       shape(hover,sphere,glow,0,.17,0,.29,.35,.29);
       shape(hover,cylinder,'#bd9478',0,.38,0,.12,.15,.12);
     } else if(item.type==='scroll') {
@@ -793,7 +814,7 @@ export class VaultScene {
     const jx=this.shake*Math.sin(this.visualClock*104),jz=this.shake*Math.cos(this.visualClock*83)*.57;
     this.camera.position.set(this.focus.x+jx,this.focus.y+12,this.focus.z+9.2+jz);
     this.camera.lookAt(this.focus.x+jx,this.focus.y,this.focus.z+jz);this.camera.updateMatrixWorld();
-    this.lantern.color.copy(game.run.lantern?cast:warmth);
+    this.lantern.color.copy(game.carryingVaultlight?cast:warmth);
     this.lantern.intensity=(game.status(p,'blind')?8:21)+(Math.sin(t*17)+Math.sin(t*23))*.61;
     this.lantern.distance=vision+2.1;this.lantern.position.set(p.x-.25,2.65,p.z-.25);
     const nearest=[...this.torches].sort((a,b)=>dist(a,p)-dist(b,p)).slice(0,3);
@@ -809,7 +830,7 @@ export class VaultScene {
     if(this.relicPillar){
       const {shrine,jewel,halo}=this.relicPillar;
       shrine.visible=dist(f.shrine,p)<vision+1 && visible(f,p.x,p.z,f.shrine.x,f.shrine.z);
-      halo.visible=jewel.visible=!f.shrine.claimed && !game.run.lantern && (!f.shrine.boss || !guardian);
+      halo.visible=jewel.visible=!f.shrine.claimed && !game.carryingVaultlight && (!f.shrine.boss || !guardian);
       jewel.rotation.y=t*1.4;
       jewel.position.y=.94+Math.sin(t*2.7)*.07;
     }
@@ -921,7 +942,7 @@ export function drawMap(canvas, game, big=false) {
   if((waystone || known(f.end)) && f.depth<game.limit) draw(f.end.x-.08,f.end.z-.08,1.2,1.2,game.guardian?'#c55e53':'#deb16b');
   if(f.merchant && known(f.merchant)) draw(f.merchant.x,f.merchant.z,1,1,'#f0cd70');
   if((waystone || known(f.altar)) && altarOffer(f.altar)) draw(f.altar.x,f.altar.z,1,1,'#91baa4');
-  if(f.shrine && !f.shrine.claimed && !game.run.lantern && (!f.shrine.boss || !game.guardian) && known(f.shrine)) draw(f.shrine.x,f.shrine.z,1,1,'#c89cef');
+  if(f.shrine && !f.shrine.claimed && !game.carryingVaultlight && (!f.shrine.boss || !game.guardian) && known(f.shrine)) draw(f.shrine.x,f.shrine.z,1,1,'#c89cef');
   for(const x of f.chests) if(!x.open&&(known(x)||f.mapFlags.loot)) draw(x.x+.12,x.z+.12,.76,.76,'#ccb383');
   for(const x of f.traps) if(x.revealed&&!x.spent&&(known(x)||game.seer())) draw(x.x+.16,x.z+.16,.68,.68,'#bf6b5f');
   for(const x of f.loot) if(!x.taken&&(f.mapFlags.loot|| f.mapFlags.food&&ITEMS[x.id].type==='food' || x.id==='light'&&known(x))) draw(x.x+.22,x.z+.22,.56,.56,'#9fc6b0');

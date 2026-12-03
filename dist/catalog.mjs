@@ -167,7 +167,7 @@ add('pack', [
 ]);
 add('treasure', [
   ['coin', 'Ossuary Gold', 'Spend at merchants and supply altars, or carry it out for a higher score.', 'coin'],
-  ['light', 'The Vaultlight', 'Recover this lantern and bring it all the way back to the surface.', 'lantern']
+  ['light', 'The Vaultlight', 'Carry this lantern to the surface. It draws every living enemy on the current floor toward you.', 'lantern']
 ]);
 
 export const ITEMS = Object.freeze(items);

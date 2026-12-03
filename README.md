@@ -64,11 +64,11 @@ Weapon hits show damage numbers. Dashes, spell impacts, and enemy defeats have d
 
 ## Guardians and trading
 
-A guardian seals the stairs on floors 5, 10, 15, 20, and 25. Defeating each guardian unlocks the next floor and leaves an upgraded weapon and supplies. The Hollow Warden guards the Vaultlight on floor 30. With the lantern in hand, the lifts on the guardian floors take you up to the next checkpoint, where you still need to find a route across. In-progress saves from versions 1.3 and 1.4 retain their original eight-floor route.
+A guardian seals the stairs on floors 5, 10, 15, 20, and 25. Defeating each guardian unlocks the next floor and leaves an upgraded weapon and supplies. On floor 30, the Hollow Warden has 80 extra vitality, enrages earlier, and can rupture the floor where you stand. In-progress saves from versions 1.3 and 1.4 retain their original eight-floor route.
 
 The Cairn Merchant appears on three seed-specific floors in every new expedition. Buy limited stock and sell unequipped items or entire stacks. Purchases, sales, and the merchant's remaining gold persist when you return.
 
-Healing draughts and gold are rare. Supply altars always offer Saltbread, and some carry one healing draught. The Cairn Merchant sometimes stocks a draught. Defeated guardians pay a small bounty and leave gear and food.
+Healing draughts and gold are rare. Hard has a slightly higher chance to find a Rose Remedy in random drops and chests. Supply altars always offer Saltbread, and some carry one healing draught. The Cairn Merchant sometimes stocks a draught. Defeated guardians pay a small bounty and leave gear and food.
 
 Two seed-specific chests contain a Leather Satchel and an Expedition Rucksack. Picking them up adds four and eight slots respectively, even with a full pack. Both upgrades together raise the pack from 24 to 36 slots until the end of the expedition. Existing saves retain their gold, items, and generated stock. Chest upgrades appear on their assigned floors when you visit.
 
@@ -85,7 +85,7 @@ Regular relic shrines appear on floors 2, 4, 7, 9, 12, 14, 17, 19, 22, 24, 27, a
 | Bitter Salt | Break the first triggered trap on each floor without harm. |
 | Grave Tithe | Recover seven satiety for every four kills after taking this relic. |
 
-After recovering the Vaultlight, gates may close and new passages open. The map highlights discovered new passages in green and old gates in red. Carrying the lantern drains food faster and waiting draws pursuers. Most magical rings also increase food consumption.
+After defeating the Hollow Warden, interact with the Vaultlight to secure it in a dedicated quest slot. The lantern is visible on your character and draws all living enemies on your floor, even through walls and from distant rooms. Carry it to the surface to win. Checkpoint lifts shorten the climb, and the map highlights new passages in green and sealed gates in red. Carrying the lantern drains food faster and waiting draws additional pursuers. Most magical rings also increase food consumption.
 
 ### Design references
 

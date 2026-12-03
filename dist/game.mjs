@@ -1,7 +1,7 @@
 import { inAttack, isWardenEnraged, planFoeAttack } from './encounters.mjs';
 import { modeFor } from './difficulty.mjs';
 import { ITEMS, ITEM_LIST, RELICS, WEAPON_SPECIALS, MYSTERY, APPEARANCES, SINGULAR, FOES, GUARDIAN_ARMS, LEGACY_DEPTH, PALETTE } from './catalog.mjs';
-import { WIDTH, HEIGHT, clamp, dist, tile, random, createRun, createFloor, resaleValue, addRelicShrine, addPackCache, packCapacity, altarOffer, changeEscapeRoutes, addItem, bagItem, removeItem, spendItem, lootRoll, spawnFoe, clearAt, visible, distanceField, reveal } from './world.mjs';
+import { WIDTH, HEIGHT, clamp, dist, tile, random, createRun, createFloor, strengthenWarden, resaleValue, addRelicShrine, addPackCache, packCapacity, altarOffer, changeEscapeRoutes, addItem, bagItem, removeItem, spendItem, lootRoll, spawnFoe, clearAt, visible, distanceField, reveal } from './world.mjs';
 
 const EMPTY_WEAPON = { name:'Bare hands', power:4, rate:.38, range:1.28 };
 const EMPTY_ARMOR = { name:'Unarmored', guard:0, weight:0 };
@@ -43,6 +43,7 @@ export class Expedition {
   get floor() { return this.run?.floors[this.run.depth]; }
   get limit() { return this.run.maxDepth; }
   get guardian() { return this.floor.enemies.find(e=>FOES[e.kind].boss && e.hp>0); }
+  get carryingVaultlight() { return this.run.vaultlight?.id==='light'; }
   get mode() { return modeFor(this.run.difficulty,this.run.difficultyVersion); }
   start(seed, mode) {
     this.run = createRun(seed, mode);
@@ -57,6 +58,8 @@ export class Expedition {
     run.relics ??= [];
     run.titheKills ??= 0;
     run.packUpgrades ??= [];
+    run.vaultlight ??= run.lantern?{id:'light'}:null;
+    delete run.lantern;
     this.prepareFloor(null);
     this.log('You take up your lantern again.');
   }
@@ -87,9 +90,10 @@ export class Expedition {
     this.rng = random(r.seed ^ (r.depth * 0x1837ba) ^ Math.floor(r.clock * 500));
     const floor=this.floor;
     floor.legacy=this.limit===LEGACY_DEPTH;
+    strengthenWarden(floor);
     addPackCache(floor,r.seed,this.limit);
     addRelicShrine(floor);
-    if (r.lantern && r.depth < this.limit) {
+    if (this.carryingVaultlight && r.depth < this.limit) {
       const changed=!floor.escape;
       changeEscapeRoutes(floor,r.seed,this.p);
       if (!floor.returned) {
@@ -103,8 +107,13 @@ export class Expedition {
         'A gate seals the old route. New passages appear green when found.':
         'Stone gives way. New passages appear green when found.','warn');
     }
+    if (this.carryingVaultlight) this.alertVaultlight();
     reveal(this.floor,this.p.x,this.p.z,this.viewRange());
     this.emit('floor', this.floor);
+  }
+  alertVaultlight() {
+    for (const foe of this.floor.enemies) if (foe.hp>0) foe.alert=true;
+    this.fieldTimer=0;
   }
   spawnPursuers(rooms) {
     const f=this.floor;
@@ -150,14 +159,14 @@ export class Expedition {
   gear(slot) { return bagItem(this.run,this.run.equipment[slot]); }
   passive(name) { return ITEMS[this.gear('ring')?.id]?.passive === name; }
   viewRange() {
-    return this.status(this.p,'blind') ? 2.45 : 7 + (this.status(this.p,'lamp') ? 2.7 : 0) + (this.run.lantern ? 1.3 : 0);
+    return this.status(this.p,'blind') ? 2.45 : 7 + (this.status(this.p,'lamp') ? 2.7 : 0) + (this.carryingVaultlight ? 1.3 : 0);
   }
   seer() { return this.passive('vision') || this.status(this.p,'truesight'); }
   hasSword() { return isSword(this.gear('weapon')?.id); }
   hasRelic(id) { return this.run.relics.includes(id); }
   relicOffers() {
     const f=this.floor;
-    if(!f.shrine || f.shrine.claimed || this.run.lantern || f.shrine.boss && this.guardian) return [];
+    if(!f.shrine || f.shrine.claimed || this.carryingVaultlight || f.shrine.boss && this.guardian) return [];
     const rng=random(this.run.seed^Math.imul(f.depth,0x62d99b));
     const pool=Object.keys(RELICS).filter(id=>!this.hasRelic(id));
     const offers=[];
@@ -511,7 +520,7 @@ export class Expedition {
     const hungerPressure=this.mode.rules!=='story';
     const magic=ring && ITEMS[ring.id].passive && hungerPressure;
     const ringRate=this.passive('hunger') ? .48 : this.passive('regen') || magic ? 1.18 : 1;
-    const rate=ringRate*this.mode.food*(this.hasRelic('ration')?.78:1)*(r.lantern && hungerPressure?1.24:1);
+    const rate=ringRate*this.mode.food*(this.hasRelic('ration')?.78:1)*(this.carryingVaultlight && hungerPressure?1.24:1);
     p.food=Math.max(0,p.food-.245*rate);
     if(p.food<=20 && !p.hungerWarn) {p.hungerWarn=true;this.log('Your strength is fading. Eat something.','warn');}
     if(p.food>20) p.hungerWarn=false;
@@ -541,12 +550,6 @@ export class Expedition {
     if (spec.id==='coin') {
       r.gold+=spec.count ?? 1; r.stats.found+=spec.count ?? 1; this.sound('coin'); return true;
     }
-    if (spec.id==='light') {
-      r.lantern=true; this.log('Vaultlight recovered. Return to the surface!', 'gold');
-      this.log('The climb has changed. Check your map for new routes.','warn');
-      this.visual('burst',this.p.x,this.p.z,'#7be5d3'); this.sound('level');
-      return true;
-    }
     const previous = r.bag.find(i=>i.id===spec.id);
     const item = addItem(r,spec.id,spec);
     if (!item) return false;
@@ -561,17 +564,17 @@ export class Expedition {
   pickups() {
     const p=this.p;
     for (const spec of this.floor.loot) {
-      if (spec.taken || (spec.delayUntil ?? 0)>this.run.clock || dist(spec,p)>.64) continue;
+      if (spec.id==='light' || spec.taken || (spec.delayUntil ?? 0)>this.run.clock || dist(spec,p)>.64) continue;
       if (this.receive(spec)) {
         spec.taken=true;
-        if(spec.id==='light' || ITEMS[spec.id].type==='pack') this.emit('save');
+        if(ITEMS[spec.id].type==='pack') this.emit('save');
       }
       else if (this.run.clock>(this.packWarn??0)) { this.packWarn=this.run.clock+5; this.log('Your pack is full.', 'warn'); }
     }
   }
   liftDestination() {
     const r=this.run, f=this.floor;
-    return r.lantern && this.limit!==LEGACY_DEPTH && f.bossId ? Math.max(1,r.depth-5) : null;
+    return this.carryingVaultlight && this.limit!==LEGACY_DEPTH && f.bossId ? Math.max(1,r.depth-5) : null;
   }
   merchantQuote(uid) {
     const item=bagItem(this.run,uid);
@@ -610,7 +613,9 @@ export class Expedition {
     if (!this.floor || !this.p) return null;
     const f=this.floor, r=this.run,p=this.p;
     const targets=f.chests.filter(c=>!c.open).map(c=>({kind:'chest',point:c,label:'Open chest'}));
-    if(f.shrine && !f.shrine.claimed && !r.lantern && (!f.shrine.boss || !this.guardian))
+    const vaultlight=f.loot.find(item=>item.id==='light' && !item.taken);
+    if(vaultlight && !this.carryingVaultlight) targets.unshift({kind:'vaultlight',point:vaultlight,label:'Take the Vaultlight'});
+    if(f.shrine && !f.shrine.claimed && !this.carryingVaultlight && (!f.shrine.boss || !this.guardian))
       targets.push({kind:'shrine',point:f.shrine,label:'Choose a relic'});
     if(f.merchant) targets.push({kind:'merchant',point:f.merchant,label:'Trade with the merchant'});
     const lift=this.liftDestination();
@@ -620,13 +625,23 @@ export class Expedition {
       label:this.guardian?'Stairs sealed by '+FOES[this.guardian.kind].name:'Descend to floor '+(r.depth+1)});
     const offer=altarOffer(f.altar);
     if (offer) targets.push({kind:'altar',point:f.altar,label:'Buy '+ITEMS[offer.id].name+' · '+offer.price+' gold',offer});
-    return targets.filter(t=>!(t.kind==='up' && r.depth===1 && !r.lantern) && dist(t.point,p)<1.26 && visible(f,p.x,p.z,t.point.x,t.point.z))
+    return targets.filter(t=>!(t.kind==='up' && r.depth===1 && !this.carryingVaultlight) && dist(t.point,p)<1.26 && visible(f,p.x,p.z,t.point.x,t.point.z))
       .sort((a,b)=>dist(a.point,p)-dist(b.point,p))[0] ?? null;
   }
   interact() {
     if (this.phase!=='playing' || this.status(this.p,'sleep')) return;
     const t=this.near(),r=this.run;
     if (!t) return;
+    if (t.kind==='vaultlight') {
+      t.point.taken=true;
+      r.vaultlight={id:t.point.id};
+      this.alertVaultlight();
+      this.log('Vaultlight secured. Bring it back to the surface.','gold');
+      this.log('Every living enemy on this floor senses the Vaultlight.','warn');
+      this.visual('burst',this.p.x,this.p.z,'#7be5d3'); this.sound('level');
+      this.emit('save');
+      return;
+    }
     if (t.kind==='shrine') {this.emit('relic',this.relicOffers());return;}
     if (t.kind==='merchant') {this.emit('merchant');return;}
     if (t.kind==='sealed') {this.log('Defeat the guardian to open the stairs.','warn');return;}
@@ -697,7 +712,7 @@ export class Expedition {
     const primed=this.status(p,'lastInch');
     if(primed) p.fx.lastInch=0;
     const mastery=this.hasRelic(special?'focus':'edge')?(special?1.2:1.15):1;
-    const vow=this.run.lantern&&this.hasRelic('resolve')?1.18:1;
+    const vow=this.carryingVaultlight&&this.hasRelic('resolve')?1.18:1;
     return Math.max(2,(def.power+bonus)*this.mode.power*(primed?1.45:1)*mastery*vow);
   }
   attack(aim) {
@@ -843,7 +858,7 @@ export class Expedition {
       }
       this.emit('save');
     }
-    else if (!e.pursuer && this.rng()<this.mode.drop) this.addLoot(lootRoll(this.rng,r.depth),e.x,e.z);
+    else if (!e.pursuer && this.rng()<this.mode.drop) this.addLoot(lootRoll(this.rng,r.depth,this.mode.extraHealingChance),e.x,e.z);
   }
   addXP(xp) {
     const r=this.run,p=this.p;
@@ -905,7 +920,8 @@ export class Expedition {
     const trait=this.status(e,'null') ? null : d.trait;
     const mode=this.mode;
     const awareness=this.passive('stealth')?3.4:this.passive('alarm')?12:6.7;
-    if (line && gap<awareness*mode.awareness) e.alert=true;
+    const hunted=this.carryingVaultlight;
+    if (hunted || line && gap<awareness*mode.awareness) e.alert=true;
     if (!e.alert) return;
     let angle=Math.atan2(p.x-e.x,p.z-e.z);
     if (e.wind) {
@@ -914,7 +930,7 @@ export class Expedition {
       e.wind=0;
       e.attack=null;
       const frenzy=d.boss&&isWardenEnraged(e,mode.rules);
-      e.cooldown=time+(frenzy?.9:d.boss?1.12:1.22)*mode.recovery;
+      e.cooldown=time+(frenzy?(e.empowered?.78:.9):d.boss?1.12:1.22)*mode.recovery;
       if(attack) this.resolveFoeAttack(e,d,attack,trait);
       return;
     }
@@ -928,9 +944,11 @@ export class Expedition {
       return;
     }
     if (line && gap<reach*.82 && !retreat && !muddle) return;
-    if (!line && this.field) {
+    const radius=d.boss?.38:.23;
+    const needsRoute=!line || hunted && !visible(f,e.x,e.z,p.x,p.z,radius);
+    if (needsRoute && this.field) {
       let x=Math.round(e.x),z=Math.round(e.z),best=this.field[tile(x,z)],target=null;
-      if (best<0 || best>70) return;
+      if (best<0 || !hunted && best>70) return;
       for(const [a,b] of COMPASS) {
         const score=this.field[tile(x+a,z+b)];
         if(score>=0 && score<best) { best=score;target={x:x+a,z:z+b}; }
@@ -943,7 +961,7 @@ export class Expedition {
     e.angle=angle;
     const slow=this.status(e,'slow')?.44:1, fast=this.status(e,'fast')?1.6:1;
     const pace=d.speed*mode.foeSpeed*slow*fast*dt;
-    this.move(e,Math.sin(angle)*pace,Math.cos(angle)*pace,d.boss?.38:.23);
+    this.move(e,Math.sin(angle)*pace,Math.cos(angle)*pace,radius);
   }
   resolveFoeAttack(e,def,attack,trait) {
     const p=this.p,f=this.floor;
@@ -972,7 +990,7 @@ export class Expedition {
     if(offset) this.visual('spellImpact',attack.x,attack.z,attack.tint,{range:2.3,heavy:true});
   }
   finish(win,cause='') {
-    if (this.phase!=='playing') return;
+    if (this.phase!=='playing' || win && !this.carryingVaultlight) return;
     this.phase=win?'won':'lost';
     this.sound(win?'level':'death');
     const r=this.run;
