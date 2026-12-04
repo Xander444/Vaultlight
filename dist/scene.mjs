@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.min.mjs';
 import { FOES, ITEMS, themeAt } from './catalog.mjs';
 import { WIDTH, HEIGHT, clamp, dist, random, tile, visible, altarOffer } from './world.mjs';
 import { SWORD_MOVES, itemPresentation } from './game.mjs';
+import { advanceWalk, HIP_HEIGHT, LEG_SEGMENT } from './motion.mjs';
 
 const box = new T.BoxGeometry(1,1,1);
 const sphere = new T.IcosahedronGeometry(.5,1);
@@ -17,19 +18,27 @@ const lineColors = { arrow:'#e4c58c', needle:'#9ebc87', pin:'#86d2ef', venom:'#b
   returning:'#dbacf9', stone:'#b9dbe1', floodmother:'#8ee6d2', glassbishop:'#c8a5ff', bolt:'#e6c4ff', shock:'#b5d2ff', fire:'#fc7c4a', ice:'#7ee9f2', wisp:'#84e1e0', oracle:'#f1a460', boss:'#e48446' };
 const shotGeo = new T.SphereGeometry(.11,7,6);
 
-function noiseTexture() {
+function stoneTexture() {
   const canvas=document.createElement('canvas');
-  canvas.width=canvas.height=96;
+  canvas.width=canvas.height=128;
   const ctx=canvas.getContext('2d'),r=random(537);
-  ctx.fillStyle='#b8b8b8'; ctx.fillRect(0,0,96,96);
+  const wash=ctx.createLinearGradient(0,0,128,128);
+  wash.addColorStop(0,'#a3a3a3');wash.addColorStop(.4,'#c1c1c1');wash.addColorStop(1,'#a1a1a1');
+  ctx.fillStyle=wash;ctx.fillRect(0,0,128,128);
+  for(let i=0;i<42;i++){
+    const x=r()*128,y=r()*128,radius=6+r()*23;
+    const stain=ctx.createRadialGradient(x,y,0,x,y,radius);
+    stain.addColorStop(0,r()<.55?'#25252538':'#f4f4f435');stain.addColorStop(1,'#7770');
+    ctx.fillStyle=stain;ctx.fillRect(x-radius,y-radius,2*radius,2*radius);
+  }
   for(let i=0;i<2700;i++) {
-    const c=105+Math.floor(r()*145);
-    ctx.fillStyle='rgba('+c+','+c+','+c+','+(r()*.34)+')';
-    ctx.fillRect(r()*96,r()*96,r()*14+1,r()*6+1);
+    const c=66+Math.floor(r()*175);
+    ctx.fillStyle='rgba('+c+','+c+','+c+','+(r()*.31)+')';
+    ctx.fillRect(r()*128,r()*128,r()*6+1,r()*3+1);
   }
   for(let i=0;i<28;i++){
-    const x=r()*96,y=r()*96;
-    ctx.strokeStyle='rgba(57,56,56,.12)';
+    const x=r()*128,y=r()*128;
+    ctx.strokeStyle='rgba(36,36,36,.21)';
     ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+r()*14,y-r()*6);ctx.lineTo(x+r()*17,y+r()*12);ctx.stroke();
   }
   const tex=new T.CanvasTexture(canvas); tex.colorSpace=T.SRGBColorSpace; tex.anisotropy=4;
@@ -73,7 +82,7 @@ function meshInstances(parent, parts, mat) {
   const mesh=new T.InstancedMesh(box,mat,parts.length);
   for(const [i,a] of parts.entries()) {
     tmp.position.set(a[0],a[1],a[2]);tmp.scale.set(a[3],a[4],a[5]);
-    tmp.rotation.set(0,a[7]??0,0);tmp.updateMatrix();
+    tmp.rotation.set(0,a[7]??0,a[8]??0);tmp.updateMatrix();
     mesh.setMatrixAt(i,tmp.matrix);mesh.setColorAt(i,a[6]);
   }
   parent.add(mesh);
@@ -101,17 +110,19 @@ function crescent(v, edge) {
   const steps=32;
   for(let i=0;i<=steps;i++){
     const u=i/steps, wave=Math.sin(Math.PI*u);
-    const a=v.angle+v.direction*(2*u-1)*v.halfAngle;
-    const tip=v.range*(.83+.17*wave);
+    const a=v.direction*(2*u-1)*v.halfAngle;
+    const tip=v.range*(v.name==='swing'?1:.83+.17*wave);
     const thickness=(edge ? .065 : v.heavy ? .48 : .31)*(.1+.9*wave);
     for(const r of [tip-thickness,tip]){
-      positions.push(Math.sin(a)*r,.39+wave*.21+(edge ? .033 : 0),Math.cos(a)*r);
+      positions.push(Math.sin(a)*r,.29+wave*.29+(edge?.026:0),Math.cos(a)*r);
     }
     if(i>0){const j=i*2;faces.push(j-2,j-1,j,j,j-1,j+1);}
   }
   geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   geometry.setIndex(faces);
-  return new T.Mesh(geometry,lightPaint(edge ? '#fff4dc' : v.tint,edge ? .93 : .69));
+  const mesh=new T.Mesh(geometry,lightPaint(edge?'#fff4dc':v.tint,edge?.93:.69));
+  mesh.rotation.y=v.angle;
+  return mesh;
 }
 function attackArea(attack, outline=false) {
   const points=[];
@@ -232,16 +243,21 @@ export function buildWeaponModel(id) {
 }
 function stairMarker(color, up) {
   const obj=new T.Group();
-  const trim=plain('#969182');
-  shape(obj,box,'#18191c',0,.065,0,1.38,.13,1.33);
-  shape(obj,box,trim,-.65,.13,0,.115,.26,1.34);
-  shape(obj,box,trim,.65,.13,0,.115,.26,1.34);
+  const trim=plain('#77786d'),metal=plain('#b59662'),glow=plain(color,true);
+  shape(obj,box,'#181f20',0,.065,0,1.38,.13,1.33);
   for(let i=0;i<5;i++){
-    shape(obj,box,trim,0,.12+i*.055,-.47+i*.23,1.13,.13,.16);
+    const y=.10+i*.043,z=-.47+i*.23;
+    shape(obj,box,trim,0,y,z,1.14,.18,.217);
+    shape(obj,box,metal,0,y+.093,z+.075,.88,.018,.031);
   }
-  for(const x of [-.47,.47]){
-    shape(obj,cylinder,trim,x,.35,-.54,.15,.55,.15);
-    shape(obj,gem,plain(color,true),x,.68,-.54,.2,.28,.2);
+  for(const x of [-.64,.64]){
+    shape(obj,box,trim,x,.16,0,.12,.27,1.34);
+    shape(obj,box,metal,x,.31,.035,.078,.055,1.14,-.16);
+    for(const z of [-.55,.54]){
+      shape(obj,box,trim,x,.32,z,.23,.55,.23);
+      shape(obj,box,metal,x,.586,z,.26,.068,.26);
+      shape(obj,gem,glow,x,.68,z,.13,.19,.13);
+    }
   }
   const edge=discMesh(ring,color,.45);edge.position.y=.02;edge.scale.setScalar(1.13);obj.add(edge);
   if(up) obj.rotation.y=Math.PI;
@@ -260,24 +276,104 @@ function vaultlightModel() {
   return lantern;
 }
 
-function character(hero, tint, index=0) {
+function makeLeg(body,side,cloth,leather,metal) {
+  const hip=new T.Group(), knee=new T.Group(), boot=new T.Group();
+  hip.position.set(side*.142,HIP_HEIGHT,0);body.add(hip);
+  knee.position.y=-LEG_SEGMENT;hip.add(knee);
+  boot.position.y=-LEG_SEGMENT;knee.add(boot);
+  shape(hip,sphere,cloth,0,-.115,0,.18,.31,.205);
+  shape(knee,sphere,leather,0,-.13,0,.17,.3,.174);
+  shape(knee,gem,metal,0,-.065,.071,.16,.27,.102,0,0,side*.07);
+  shape(boot,sphere,leather,0,-.034,.063,.19,.12,.32);
+  shape(boot,box,metal,0,-.062,.065,.174,.039,.29);
+  return {hip,knee,boot};
+}
+
+function poseLeg(leg,pose) {
+  leg.hip.rotation.x=pose.hip;
+  leg.knee.rotation.x=pose.knee;
+  leg.boot.rotation.x=pose.boot;
+}
+
+function delverModel() {
+  const g=new T.Group(),body=new T.Group(),torso=new T.Group();
+  g.add(body);body.add(torso);
+  const cloth=plain('#255854'), lining=plain('#142c30'), leather=plain('#312822');
+  const bronze=new T.MeshStandardMaterial({color:'#c18c54',roughness:.48,metalness:.38});
+  const steel=new T.MeshStandardMaterial({color:'#6c9289',roughness:.55,metalness:.31});
+  const strong='#bbf4d7';
+  const pieces={torso,leftLeg:makeLeg(body,-1,lining,leather,bronze),rightLeg:makeLeg(body,1,lining,leather,bronze)};
+  shape(torso,sphere,cloth,0,.762,.012,.47,.58,.37);
+  for(let i=0;i<4;i++){
+    const y=.64+i*.075;
+    shape(torso,box,i%2===0?steel:leather,0,y,.164+i*.011,.36+i*.014,.059,.073,-.21);
+    shape(torso,box,bronze,0,y+.026,.203+i*.011,.29+i*.014,.017,.027,-.21);
+  }
+  shape(torso,box,leather,0,.588,.048,.47,.085,.36,0,0,.05);
+  shape(torso,gem,bronze,.059,.593,.245,.13,.095,.07);
+  shape(torso,box,leather,.192,.495,.087,.16,.19,.165,.05,.2,.08);
+  const hood=new T.Group();torso.add(hood);
+  shape(hood,sphere,cloth,0,1.1,-.037,.446,.522,.464,-.16);
+  shape(hood,cone,cloth,0,1.31,-.08,.32,.27,.31,-.38);
+  shape(hood,sphere,lining,0,1.097,.139,.312,.289,.217);
+  shape(hood,box,bronze,0,1.052,.229,.245,.043,.042);
+  shape(hood,gem,plain(strong,true),0,1.133,.246,.075,.031,.023);
+
+  const cape=new T.Group();cape.position.set(0,.945,-.16);torso.add(cape);pieces.cloak=cape;
+  const capeGeometry=new T.BufferGeometry();
+  capeGeometry.setAttribute('position',new T.Float32BufferAttribute([
+    -.28,0,0, 0,.036,-.13, .28,0,0,
+    -.31,-.30,-.092, 0,-.30,-.229, .31,-.30,-.092,
+    -.47,-.76,-.32, -.08,-.70,-.47, .06,-.74,-.45, .41,-.68,-.31
+  ],3));
+  capeGeometry.setIndex([0,3,1,1,3,4,1,4,2,2,4,5,3,6,4,4,6,7,4,8,5,5,8,9]);
+  capeGeometry.computeVertexNormals();
+  const capeMaterial=plain('#30685e');capeMaterial.side=T.DoubleSide;
+  cape.add(new T.Mesh(capeGeometry,capeMaterial));
+  shape(cape,box,bronze,-.19,-.16,-.127,.017,.31,.018,.3,0,-.08);
+  shape(cape,box,bronze,.19,-.16,-.127,.017,.31,.018,.3,0,.08);
+
+  for(const side of [-1,1]){
+    const arm=new T.Group();arm.position.set(side*.321,.83,.056);torso.add(arm);
+    for(let i=0;i<3;i++) shape(arm,sphere,i===0?bronze:steel,side*i*.012,-i*.051,0,.24-i*.033,.16,.23,0,0,-side*.21);
+    shape(arm,box,cloth,0,-.133,.027,.138,.273,.14,-.12);
+    shape(arm,gem,bronze,0,-.202,.075,.151,.218,.13);
+    shape(arm,sphere,leather,0,-.277,.107,.137,.119,.136);
+    pieces[side===1?'arm':'freeArm']=arm;
+  }
+  pieces.gear=new T.Group();pieces.gear.position.set(0,-.27,.12);pieces.arm.add(pieces.gear);
+  pieces.travelLantern=new T.Group();pieces.travelLantern.position.set(-.366,.335,.04);torso.add(pieces.travelLantern);
+  shape(pieces.travelLantern,cylinder,bronze,0,.02,0,.169,.066,.169);
+  shape(pieces.travelLantern,gem,plain('#ecb96e',true),0,.122,0,.115,.19,.115);
+  shape(pieces.travelLantern,cylinder,bronze,0,.226,0,.153,.048,.153);
+  pieces.vaultlight=vaultlightModel();pieces.vaultlight.position.set(-.47,.25,.085);
+  pieces.vaultlight.visible=false;torso.add(pieces.vaultlight);
+  return {g,body,pieces,walk:{phase:0,weight:0}};
+}
+
+function character(tint,index) {
   const g=new T.Group();
   const body=new T.Group();g.add(body);
-  const isMite=!hero && index===0, isWisp=!hero && [2,6].includes(index);
-  const isLeech=!hero && index===3, isMoth=!hero && index===4, isShade=!hero && index===7;
-  const fabric=plain(hero?'#3d635f':tint), plate=plain(hero?'#7f8f8a':tint);
-  const dark=plain(hero?'#242a2a':'#282628');
-  const accent=plain(hero?'#efba74':tint,true);
-  const metal=plain(hero?'#c6d2c6':'#bbb6a5');
+  const isMite=index===0, isWisp=index===2, isOracle=index===6;
+  const isLeech=index===3, isMoth=index===4, isShade=index===7;
+  const fabric=plain(tint), plate=plain(tint);
+  const dark=plain('#282628'), accent=plain(tint,true), metal=plain('#bbb6a5');
   const pieces={};
   if(isMite || isLeech) {
-    shape(body,sphere,fabric,0,.39,0,.62,.54,.9);
-    shape(body,box,dark,0,.43,.25,.38,.28,.35);
+    if(isLeech){
+      for(let i=0;i<5;i++) shape(body,sphere,i%2?dark:fabric,0,.24+i*.026,-.54+i*.19,.30+i*.071,.23+i*.050,.34);
+      shape(body,gem,'#c9db97',0,.59,.27,.28,.36,.33,-.3);
+      shape(body,sphere,dark,0,.377,.415,.31,.21,.24);
+    } else {
+      shape(body,sphere,fabric,0,.39,-.095,.68,.54,.82);
+      shape(body,gem,dark,0,.53,-.145,.535,.22,.64);
+      shape(body,box,dark,0,.43,.25,.38,.28,.35);
+    }
     for(const side of [-1,1]) {
       shape(body,gem,accent,side*.14,.47,.46,.08,.08,.08);
       for(let i=0;i<4;i++) shape(body,box,dark,side*(.36+(i%2)*.05),.19,-.29+i*.19,.49,.07,.09,0,side*(.3-i*.22),side*-.6);
     }
-  } else if(isWisp) {
+  } else if(isWisp || isOracle) {
     shape(body,sphere,plain(tint,true),0,.83,0,.48,.71,.48);
     shape(body,gem,plain('#c9eddf',true),0,.91,.02,.38,.5,.38);
     for(let i=0;i<4;i++) {
@@ -285,28 +381,38 @@ function character(hero, tint, index=0) {
       shape(body,gem,fabric,Math.sin(a)*.42,.74,Math.cos(a)*.42,.15,.37,.15,0,a,.28);
     }
     shape(body,cone,fabric,0,.56,0,.48,.78,.48,Math.PI);
+    if(isOracle){
+      shape(body,cylinder,metal,0,1.21,0,.45,.088,.45);
+      for(const side of [-1,1]){
+        shape(body,cone,fabric,side*.27,1.26,0,.17,.41,.19,0,0,side*-.24);
+        shape(body,gem,accent,side*.39,.65,-.03,.11,.44,.15,0,0,side*.29);
+      }
+    }
   } else if(isMoth) {
     shape(body,sphere,fabric,0,.73,0,.32,.68,.53);
+    pieces.wings=[];
     for(const side of [-1,1]) {
-      shape(body,gem,fabric,side*.45,.81,-.07,.91,.14,.66,0,side*.29,side*.2);
+      const wing=new T.Group();wing.position.set(side*.12,.81,-.06);body.add(wing);pieces.wings.push(wing);
+      shape(wing,gem,fabric,side*.37,0,.07,.82,.13,.66,0,side*.22,0);
+      shape(wing,gem,plate,side*.25,-.005,-.23,.58,.11,.37,0,-side*.36,0);
+      shape(wing,gem,accent,side*.42,.078,.065,.11,.022,.20,0,side*.20,0);
       shape(body,gem,accent,side*.11,.92,.19,.11,.09,.13);
     }
   } else {
-    const cloak=isShade ? '#4a456a' : hero ? '#294741' : '#453637';
+    const cloak=isShade?'#4a456a':'#453637';
     pieces.cloak=shape(body,cone,cloak,0,.54,-.12,.72,.82,.62,0,.4,0);
     for(const side of [-1,1]) {
-      pieces[side===-1?'leftLeg':'rightLeg']=shape(body,box,dark,side*.151,.28,0,.19,.49,.24);
-      shape(body,box,dark,side*.15,.109,.08,.22,.16,.35);
+      pieces[side===-1?'leftLeg':'rightLeg']=makeLeg(body,side,fabric,dark,plate);
       shape(body,sphere,plate,side*.29,.83,0,.36,.29,.38);
       shape(body,box,fabric,side*.33,.66,.022,.15,.34,.18,0,0,side*.2);
     }
     shape(body,box,fabric,0,.68,.04,.39,.49,.32);
     shape(body,box,dark,0,.58,.07,.47,.08,.4);
     shape(body,box,metal,0,.58,.275,.1,.075,.04);
-    shape(body,sphere,hero?'#44675b':tint,0,1.11,0,.49,.47,.49);
+    shape(body,sphere,tint,0,1.11,0,.49,.47,.49);
     shape(body,sphere,dark,0,1.085,.163,.33,.22,.21);
     for(const side of [-1,1]) shape(body,box,accent,side*.065,1.102,.248,.051,.032,.045);
-    if(!hero && index>=5) {
+    if(index>=5) {
       shape(body,gem,plate,-.39,.66,.18,.46,.59,.17,0,-.44,0);
       shape(body,box,metal,0,1.315,.02,.36,.08,.36);
       for(const side of [-1,1]) shape(body,cone,metal,side*.162,1.405,0,.1,.26,.1,0,0,-side*.29);
@@ -314,7 +420,7 @@ function character(hero, tint, index=0) {
     const arm=new T.Group();arm.position.set(.39,.64,.12);body.add(arm);pieces.arm=arm;
     shape(arm,box,dark,0,0,0,.21,.2,.22);
     const gear=new T.Group();arm.add(gear);pieces.gear=gear;
-    if(!hero && FOES[index]?.boss){
+    if(FOES[index]?.boss){
       const bosses={bellkeeper:'hammer',floodmother:'sickle',glassbishop:'rapier',cinderstag:'axe',palejudge:'halberd',warden:'greatblade'};
       const def=FOES[index];
       gear.add(buildWeaponModel(bosses[def.id]));
@@ -325,20 +431,12 @@ function character(hero, tint, index=0) {
       }
       if(def.id==='bellkeeper') shape(body,cylinder,metal,0,.98,-.24,.56,.43,.48);
       if(def.id==='palejudge') shape(body,gem,accent,0,1.56,.11,.22,.39,.22);
-    } else if(!hero){
+    } else {
       shape(gear,box,metal,0,.21,.18,.089,.54,.12,.23,0,-.22);
       shape(gear,box,'#bca18f',0,.074,.16,.21,.07,.1);
     }
-    if(hero){
-      pieces.travelLantern=new T.Group();body.add(pieces.travelLantern);
-      shape(pieces.travelLantern,box,dark,-.39,.47,-.04,.19,.29,.2);
-      shape(pieces.travelLantern,gem,accent,-.39,.47,.015,.165,.24,.155);
-      pieces.vaultlight=vaultlightModel();
-      pieces.vaultlight.position.set(-.49,.28,.10);
-      pieces.vaultlight.visible=false;body.add(pieces.vaultlight);
-    }
   }
-  return {g,body,pieces};
+  return {g,body,pieces,walk:{phase:index*.38%1,weight:0}};
 }
 
 export class VaultScene {
@@ -353,8 +451,8 @@ export class VaultScene {
     this.scene=new T.Scene();this.scene.background=new T.Color('#08090b');
     this.camera=new T.OrthographicCamera(-9,9,6,-6,.1,75);
     this.focus=new T.Vector3();
-    this.scene.add(new T.HemisphereLight('#c5d1dc','#38312c',1.06));
-    const key=new T.DirectionalLight('#b6c5d7',1.58);
+    this.scene.add(new T.HemisphereLight('#bedad6','#3a2823',1.16));
+    const key=new T.DirectionalLight('#bbd0d7',1.41);
     key.position.set(4,12,-6);this.scene.add(key);
     this.lantern=new T.PointLight('#ffc58d',24,9,1.65);this.scene.add(this.lantern);
     this.sconces=Array.from({length:3},()=>{
@@ -363,7 +461,7 @@ export class VaultScene {
     this.mouse=new T.Vector2();this.ray=new T.Raycaster();
     this.plane=new T.Plane(new T.Vector3(0,1,0),0);
     this.onFloor=new T.Vector3();
-    this.texture=noiseTexture();
+    this.texture=stoneTexture();
     this.stone=stoneMaterial(this.texture);
     this.shadow=new T.MeshBasicMaterial({map:shadowTexture(),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4});
     this.shadowGeo=new T.PlaneGeometry(1,1);
@@ -402,22 +500,28 @@ export class VaultScene {
     const r=random(game.run.seed+f.depth*527), theme=themeAt(f.depth,game.limit);
     fogColor.value.set('#08090b').lerp(new T.Color(theme.haze),.14);
     this.sconces.forEach(l=>l.color.set(theme.light));
-    const ground=[], walls=[], caps=[], trim=[];
+    const ground=[], walls=[], caps=[], trim=[], ornament=[];
     const gates=new Set(f.escape?.sealed), passages=new Set(f.escape?.shortcut);
     const gateColor=new T.Color('#87584f'), passageColor=new T.Color('#56917f');
     const base=new T.Color(theme.floor), wall=new T.Color(theme.stone);
+    const brass=new T.Color(theme.inlay);
     function flavor(c,reduction=.0) { return c.clone().multiplyScalar(.82+r()*.31-reduction); }
     const isOpen=(x,z)=>Boolean(f.grid[z*WIDTH+x]);
     for(let z=1;z<HEIGHT-1;z++) for(let x=1;x<WIDTH-1;x++){
       if(isOpen(x,z)) {
-        ground.push([x,-.105,z,.975,.19,.975,flavor(passages.has(tile(x,z))?passageColor:base)]);
-        if(r()<.16) {
-          trim.push([x+(r()-.5)*.5,-.004,z+(r()-.5)*.51,.13+r()*.22,.022,.105+r()*.15,flavor(base,.15),r()*6.3]);
-        }
+        const floorColor=passages.has(tile(x,z))?passageColor:base;
+        ground.push([x,-.143,z,1,.24,1,flavor(floorColor,.23)]);
+        if(r()<.31){
+          const split=.12+(r()-.5)*.18;
+          ground.push([x-.25+split/2,-.066,z,.47+split,.132,.961,flavor(floorColor)]);
+          ground.push([x+.25+split/2,-.067,z,.47-split,.132,.963,flavor(floorColor,.07)]);
+        } else ground.push([x,-.066,z,.966-r()*.015,.132,.971,flavor(floorColor)]);
+        if(r()<.12) trim.push([x+(r()-.5)*.65,.012,z+(r()-.5)*.7,.09+r()*.14,.031,.076+r()*.13,flavor(wall,.18),r()*6.3]);
       } else if(isOpen(x+1,z)||isOpen(x-1,z)||isOpen(x,z+1)||isOpen(x,z-1)) {
-        const height=.88+r()*.21;
-        walls.push([x,height*.5-.08,z,.99,height,.99,flavor(gates.has(tile(x,z))?gateColor:wall)]);
-        caps.push([x,height-.075,z,.995,.115,.995,flavor(wall,-.09)]);
+        const height=.91+r()*.23, stone=gates.has(tile(x,z))?gateColor:wall;
+        walls.push([x,.23,z,.995,.59,.995,flavor(stone,.075)]);
+        walls.push([x,height*.52+.255,z,.967,height-.44,.971,flavor(stone)]);
+        caps.push([x,height-.055,z,1.012,.094,.995,flavor(stone,-.12)]);
         if(isOpen(x,z+1)) trim.push([x,height*.26,z+.49,1.01,.083,.06,flavor(wall,.12)]);
         if(isOpen(x,z-1)) trim.push([x,height*.26,z-.49,1.01,.083,.06,flavor(wall,.12)]);
         if(isOpen(x+1,z)) trim.push([x+.49,height*.26,z,.06,.083,1.01,flavor(wall,.12)]);
@@ -427,20 +531,34 @@ export class VaultScene {
     for(const room of f.rooms) {
       for(const off of [1,room.w-2]){
         const x=room.x+off,z=room.z-.47;
-        walls.push([x,.65,z,.46,1.41,.46,flavor(wall,-.08)]);
-        caps.push([x,1.38,z,.59,.19,.59,flavor(wall,-.1)]);
-        trim.push([x,.17,z,.6,.27,.57,flavor(wall)]);
+        walls.push([x,.655,z,.38,1.25,.43,flavor(wall,-.08)]);
+        for(const y of [.15,.375,.97,1.29])caps.push([x,y,z,.5,y===.15?.15:.082,.53,flavor(wall,y===.97?-.16:0)]);
       }
-      const x=room.x+Math.floor(room.w/2), z=room.z-.28;
+      const x=room.cx,z=room.z-.28;
+      if(!isOpen(x-1,room.z-1)&&!isOpen(x,room.z-1)&&!isOpen(x+1,room.z-1)){
+        for(const side of [-1,1]) trim.push([x+side*.63,.41,z-.16,.16,.62,.24,flavor(wall,-.08)]);
+        for(let i=0;i<=9;i++){
+          const a=i*Math.PI/9;
+          trim.push([x+Math.cos(a)*.63,.64+Math.sin(a)*.51,z-.16,.236,.137,.27,flavor(wall,i===4?-.2:-.07),0,a-Math.PI/2]);
+        }
+      }
+      for(const side of [-1,1])for(let i=0;i<4;i++){
+        const offset=side*(.42+i*.43);
+        ornament.push([x+offset,.01,room.cz,.16,.019,.16,flavor(brass,i%2?.18:0),Math.PI/4]);
+        ornament.push([x,.01,room.cz+offset,.16,.019,.16,flavor(brass,i%2?.18:0),Math.PI/4]);
+      }
       const g=new T.Group();g.position.set(x,.02,z);
-      shape(g,cylinder,'#393034',0,.3,0,.18,.65,.18);
-      shape(g,this.extraGeo,'#80674d',0,.65,0,1,.65,1,Math.PI);
+      shape(g,cylinder,'#343637',0,.09,0,.39,.18,.39);
+      shape(g,cylinder,'#565246',0,.37,0,.15,.54,.15);
+      shape(g,this.extraGeo,'#aa8654',0,.65,0,1.26,.68,1.26,Math.PI);
+      for(const side of [-1,1])shape(g,box,'#615841',side*.14,.72,0,.046,.21,.046,0,0,-side*.25);
       const flame=shape(g,gem,plain(theme.light,true),0,.88,0,.21,.44,.19,0,0,.18);
       shape(g,sphere,plain('#fff0bd',true),0,.79,0,.13,.17,.14);
       this.torches.push({x,z,flame});this.group.add(g);
     }
     meshInstances(this.group,ground,this.stone);meshInstances(this.group,walls,this.stone);
     meshInstances(this.group,caps,this.stone);meshInstances(this.group,trim,this.stone);
+    meshInstances(this.group,ornament,this.stone);
     const up=stairMarker(game.liftDestination()?'#78e6be':'#89bcb2',true);up.position.set(f.start.x,0,f.start.z);this.group.add(up);
     this.guardianSeal=null;
     if(f.depth<game.limit) {
@@ -498,11 +616,15 @@ export class VaultScene {
     }
     for(const c of f.chests){
       const group=new T.Group();group.position.set(c.x,0,c.z);
-      const boards=plain('#7e5740'), edging=plain('#aa8960');
+      const boards=plain('#694c3b'), edging=plain('#9a825b'), inlay=plain('#47685d');
       shape(group,box,boards,0,.23,0,.77,.4,.57);
+      shape(group,box,edging,0,.083,0,.82,.07,.603);
+      shape(group,box,inlay,0,.23,.290,.44,.23,.025);
+      shape(group,gem,edging,0,.23,.312,.21,.13,.039);
       for(const x of [-.26,.26]) shape(group,box,edging,x,.235,0,.092,.45,.603);
       const lid=new T.Group();lid.position.set(0,.44,-.29);group.add(lid);
       shape(lid,box,boards,0,.045,.29,.78,.16,.59);
+      shape(lid,box,inlay,0,.12,.29,.47,.043,.43);
       for(const x of [-.26,.26]) shape(lid,box,edging,x,.05,.29,.094,.177,.605);
       shape(lid,box,edging,0,-.028,.618,.16,.18,.049);
       group.userData.lid=lid;
@@ -514,7 +636,8 @@ export class VaultScene {
       for(const x of [-.2,0,.2]) shape(obj,cone,'#be8572',x,.1,0,.13,.18,.13);
       this.group.add(obj);this.props.set('t'+t.key,obj);
     }
-    this.hero=character(true,'#4f8272');
+    this.hero=delverModel();
+    this.hero.lastPos={x:game.p.x,z:game.p.z};
     this.group.add(this.hero.g);
     this.chargeRing=discMesh(ring,'#ffba64',.7);
     this.chargeRing.material.blending=T.AdditiveBlending;
@@ -543,7 +666,7 @@ export class VaultScene {
         return;
       }
     }
-    if(v.name==='blade') {this.bladeEffect(v);return;}
+    if(v.name==='blade'||v.name==='swing') {this.bladeEffect(v);return;}
     if(v.name==='cinder') {
       const embers=crescent(v,false);
       embers.position.set(v.x,0,v.z);
@@ -554,6 +677,15 @@ export class VaultScene {
     if(v.name==='bladeHit') {this.bladeImpact(v);return;}
     if(v.name==='dashTrail') {if(!this.lowMotion)this.dashTrail(v);return;}
     if(v.name==='chargeReady') {this.chargeFlash(v);return;}
+    if(v.name==='release') {
+      const g=new T.Group();g.position.set(v.x,.45,v.z);g.rotation.y=v.angle;
+      const flash=shape(g,gem,lightPaint('#ffe4b2',.83),0,0,.57,.19,.11,.72);
+      this.addEffect(g,.16,t=>{
+        flash.material.opacity=.83*(1-t)**2;
+        flash.position.z=.57+t*.5;
+      });
+      return;
+    }
     if(v.name==='shockwave') {
       const m=discMesh(ring,v.tint,.83);
       m.position.set(v.x,.1,v.z);
@@ -569,14 +701,13 @@ export class VaultScene {
       this.addEffect(g,.26,t=>{mat.opacity=.86*(1-t)**1.1;g.scale.x=1+t*.26;});
       return;
     }
-    const geometry=v.name==='swing' ? new T.RingGeometry(.72,1,24,1,-.89,1.78) : v.name==='hit' ? disc : ring;
-    const duration=v.name==='swing' ? .23 : v.name==='hit' ? .25 : .46;
+    const geometry=v.name==='hit'?disc:ring;
+    const duration=v.name==='hit'?.25:.46;
     const m=discMesh(geometry,v.tint,.85);
     m.position.set(v.x,.07,v.z);
-    if(v.name==='swing') m.rotation.z=-v.angle-Math.PI/2;
     this.addEffect(m,duration,ratio=>{
       m.material.opacity=(1-ratio)*.71;
-      m.scale.setScalar(v.name==='swing'?(v.range??1)*(.92+ratio*.12):v.name==='hit'?.17+ratio*.45:.32+ratio*1.55);
+      m.scale.setScalar(v.name==='hit'?.17+ratio*.45:.32+ratio*1.55);
     });
   }
   addEffect(root,life,update) {
@@ -670,12 +801,18 @@ export class VaultScene {
     const g=new T.Group();g.position.set(v.x,0,v.z);
     const body=crescent(v,false), rim=crescent(v,true);
     g.add(body,rim);
-    this.addEffect(g,v.heavy ? .31 : .23,t=>{
-      const span=this.lowMotion ? 32 : Math.min(32,Math.floor(14+t*78));
+    const echo=this.lowMotion?null:crescent(v,false);
+    if(echo){echo.scale.set(.83,.69,.83);echo.position.y=-.035;g.add(echo);}
+    this.addEffect(g,v.heavy?.31:.23,t=>{
+      const span=this.lowMotion?32:Math.min(32,Math.floor(14+t*78));
       body.geometry.setDrawRange(0,span*6);
       rim.geometry.setDrawRange(0,span*6);
       body.material.opacity=(v.heavy ? .78 : .65)*(1-t)**1.4;
       rim.material.opacity=.95*(1-t)**1.8;
+      if(echo){
+        echo.geometry.setDrawRange(0,Math.min(span,Math.max(0,Math.floor((t-.07)*73)))*6);
+        echo.material.opacity=.44*(1-t)**1.75;
+      }
       const expansion=this.lowMotion ? 1 : .97+t*.072;
       g.scale.set(expansion,1,expansion);
     });
@@ -719,29 +856,33 @@ export class VaultScene {
       m.scale.setScalar(.51+t*.89);
     });
   }
-  poseHero(game,t) {
-    const p=game.p, hero=this.hero, {arm,gear,cloak,leftLeg,rightLeg,travelLantern,vaultlight}=hero.pieces;
-    const charge=game.combat.charge, move=game.combat.move, dashing=game.dodge.remaining>0;
-    const moving=this.lastPos && Math.hypot(p.x-this.lastPos.x,p.z-this.lastPos.z)>.012;
-    const gait=moving ? Math.sin(t*18) : 0;
+  poseHero(game,t,dt) {
+    const p=game.p,hero=this.hero,{arm,freeArm,gear,cloak,torso,leftLeg,rightLeg,travelLantern,vaultlight}=hero.pieces;
+    const {charge,move,strike}=game.combat, dashing=game.dodge.remaining>0;
+    const travelled=dist(hero.lastPos,p);
+    const walk=advanceWalk(hero.walk,dashing||travelled>.9?0:travelled,dt,this.lowMotion);
     const weapon=game.gear('weapon')?.id;
     if(gear.userData.weapon!==weapon){
       for(const child of [...gear.children]){gear.remove(child);destroy(child,this.shared);}
       if(weapon) gear.add(buildWeaponModel(weapon));
       gear.userData.weapon=weapon;
     }
-    this.lastPos={x:p.x,z:p.z};
+    hero.lastPos={x:p.x,z:p.z};
     hero.g.position.set(p.x,game.status(p,'float')?.19:0,p.z);
     hero.g.rotation.set(dashing?Math.cos(p.angle)*.22:0,0,dashing?-Math.sin(p.angle)*.22:0);
-    hero.body.position.y=dashing?-.065:Math.abs(gait)*.042;
+    hero.body.position.y=dashing?-.065:walk.bob;
     hero.body.rotation.y=p.angle;
-    leftLeg.rotation.x=dashing?.49:gait*.34;
-    rightLeg.rotation.x=dashing?-.43:-gait*.34;
-    cloak.rotation.x=dashing?-.52:-Math.abs(gait)*.07;
+    poseLeg(leftLeg,dashing?{hip:.49,knee:.63,boot:-.4}:walk.left);
+    poseLeg(rightLeg,dashing?{hip:-.49,knee:.43,boot:.19}:walk.right);
+    torso.rotation.set(dashing?.24:walk.lean*.066,-walk.swing*.07,walk.swing*.045);
+    cloak.rotation.set(dashing?.52:walk.lean*.16,walk.swing*.16,-walk.swing*.12);
     vaultlight.visible=game.carryingVaultlight;
     travelLantern.visible=!vaultlight.visible;
-    vaultlight.rotation.z=dashing?-.23:gait*.13;
-    arm.rotation.set(game.hasSword()?-.28:-clamp((game.attackUntil-t)/.7,0,1)*1.45,.43,-.11);
+    const swing=dashing?-.23:walk.swing*.22;
+    vaultlight.rotation.x=swing;
+    travelLantern.rotation.x=swing;
+    freeArm.rotation.set(.09-walk.swing*.42,.07,-.1);
+    arm.rotation.set(-.18+walk.swing*.25,.41,.13);
     this.chargeRing.visible=Boolean(charge);
     if(charge){
       const progress=game.specialCharge();
@@ -758,10 +899,18 @@ export class VaultScene {
       const after=clamp((t-move.hitAt)/.114,0,1);
       const recover=clamp((t-move.hitAt-.10)/(move.endAt-move.hitAt-.10),0,1);
       const turn=t<move.hitAt ? -.35-wind*1.22 : (-1.34+after*2.83)*(1-recover);
-      arm.rotation.set(-.32-wind*.45+after*.68,direction*turn,-.32+direction*after*.54);
-      hero.body.rotation.y=p.angle+direction*turn*.21;
+      arm.rotation.set(-.32-wind*.45+after*.68,direction*turn*.87,.13+direction*after*.35);
+      hero.body.rotation.y=move.angle+direction*turn*.13;
+      torso.rotation.y=0;
       if(move.name==='cleave' || move.special?.shape==='ring') arm.rotation.x-=Math.sin(Math.PI*wind)*.84;
       if(move.special?.shape==='line' || move.special?.shape==='shot') arm.rotation.y*=.24;
+    } else if(strike && t-strike.startAt<.25 && t<game.attackUntil){
+      const progress=clamp((t-strike.startAt)/.15,0,1);
+      const recover=clamp((t-strike.startAt-.15)/.1,0,1);
+      hero.body.rotation.y=strike.angle;
+      torso.rotation.y=0;
+      arm.rotation.set(strike.shot?-.76+progress*.31:-.3-progress*.45,
+        strike.shot?.04:((2*progress-1)*strike.halfAngle)*(1-recover),.11);
     }
   }
   dropMesh(spec, game) {
@@ -823,7 +972,7 @@ export class VaultScene {
       l.intensity=dist(o,p)<10 ? 11+Math.sin(t*13+i*5)*1.3 : 0;
     });
     for(const o of this.torches) o.flame.scale.y=.41+Math.sin(t*9+o.x)*.073;
-    this.poseHero(game,t);
+    this.poseHero(game,t,dt);
     const guardian=game.guardian;
     if(this.guardianSeal) this.guardianSeal.visible=Boolean(guardian);
     if(this.merchantModel) this.merchantModel.visible=dist(f.merchant,p)<vision+1 && visible(f,p.x,p.z,f.merchant.x,f.merchant.z);
@@ -843,7 +992,8 @@ export class VaultScene {
       if(e.hp<=0) continue;
       const d=FOES[e.kind];
       if(!model) {
-        model=character(false,d.color,e.kind);model.kind=e.kind;
+        model=character(d.color,e.kind);model.kind=e.kind;
+        model.lastPos={x:e.x,z:e.z};
         model.g.scale.setScalar(d.size??1);
         const shadow=new T.Mesh(this.shadowGeo,this.shadow);shadow.rotation.x=-Math.PI/2;shadow.position.y=.02;shadow.scale.set(1.13,1.13,1);model.g.add(shadow);
         this.foes.set(e.id,model);this.group.add(model.g);
@@ -851,12 +1001,19 @@ export class VaultScene {
       const playerDist=dist(e,p);
       model.g.visible=game.foeVisible(e) && playerDist<vision+1 && visible(f,p.x,p.z,e.x,e.z);
       this.updateTelegraph(model,e.attack??e.afterVolley,playerDist<vision+1&&visible(f,p.x,p.z,e.x,e.z),t);
+      const travelled=dist(model.lastPos,e);
+      model.lastPos={x:e.x,z:e.z};
       if(!model.g.visible) continue;
       model.g.position.set(e.x,0,e.z);model.body.rotation.y=e.angle;
       model.body.position.y=(d.range || d.id==='moth'?.13:0)*Math.sin(t*6+e.id)+(e.hitUntil>t?.056:0);
       if(model.pieces.leftLeg){
-        const gait=e.alert && !e.wind ? Math.sin(t*10+e.id)*.26:0;
-        model.pieces.leftLeg.rotation.x=gait;model.pieces.rightLeg.rotation.x=-gait;
+        const walk=advanceWalk(model.walk,travelled>.9?0:travelled,dt,this.lowMotion);
+        model.body.position.y+=walk.bob;
+        poseLeg(model.pieces.leftLeg,walk.left);
+        poseLeg(model.pieces.rightLeg,walk.right);
+      }
+      for(const [i,wing] of (model.pieces.wings??[]).entries()) {
+        wing.rotation.z=(i===0?-1:1)*Math.sin(t*(this.lowMotion?7:16)+e.id)*.58;
       }
       if(model.pieces.arm) model.pieces.arm.rotation.x=e.wind>t?-.85:0;
     }

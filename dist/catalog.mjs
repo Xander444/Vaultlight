@@ -198,12 +198,12 @@ export const FOES = [
   { id:'palejudge', name:'The Pale Judge', hp:268, damage:16, speed:1.7, color:'#d5d9cf', xp:154, reach:2.32, size:1.7, boss:true }
 ];
 export const THEMES = [
-  { name: 'The Ossuary', stone: '#665b52', floor: '#50504e', light: '#e7a655', haze: '#161711' },
-  { name: 'The Weeping Halls', stone: '#536260', floor: '#394748', light: '#86d0bd', haze: '#101c1d' },
-  { name: 'The Soot Archive', stone: '#624b48', floor: '#473c45', light: '#e28e68', haze: '#1b131a' },
-  { name: 'The Sepulcher', stone: '#63576d', floor: '#3f3d51', light: '#c2a5f4', haze: '#171522' },
-  { name: 'The Pale Court', stone: '#746a58', floor: '#4f4b3f', light: '#dfcea0', haze: '#1b1a15' },
-  { name: 'The Hollow Vault', stone: '#534969', floor: '#34354b', light: '#c189ed', haze: '#161123' }
+  { name: 'The Ossuary', stone: '#67685a', floor: '#485052', light: '#f5b471', haze: '#161711', inlay:'#8c744f' },
+  { name: 'The Weeping Halls', stone: '#4a6866', floor: '#324b49', light: '#91e2cb', haze: '#101c1d', inlay:'#638d82' },
+  { name: 'The Soot Archive', stone: '#725450', floor: '#4d393d', light: '#f09769', haze: '#1b131a', inlay:'#a47854' },
+  { name: 'The Sepulcher', stone: '#615a75', floor: '#3c3852', light: '#c9b2f7', haze: '#171522', inlay:'#8776a4' },
+  { name: 'The Pale Court', stone: '#81775f', floor: '#59513f', light: '#f2dfae', haze: '#1b1a15', inlay:'#9c8553' },
+  { name: 'The Hollow Vault', stone: '#574970', floor: '#363448', light: '#d1a3f4', haze: '#161123', inlay:'#7d788e' }
 ];
 export const DEPTH = 30;
 export const LEGACY_DEPTH = 8;

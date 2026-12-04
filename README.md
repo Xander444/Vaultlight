@@ -36,6 +36,8 @@ The complete editable web source lives in **dist/**.
 
 The Watchman Blade and Gatebreaker chain three attacks when you tap or hold Attack. The third swing hits harder and staggers lighter foes. Every weapon has a different 3D model and a special move. A chest on the first floor guarantees a second weapon.
 
+Sword and other melee effects follow the same direction as their hit areas. The Delver and humanoid enemies have articulated walking animations tied to the distance they travel.
+
 | Weapon | Ability |
 | --- | --- |
 | Watchman Blade | Ember Sweep |
@@ -96,3 +98,5 @@ After defeating the Hollow Warden, interact with the Vaultlight to secure it in 
 ## Credits
 
 Vaultlight's dungeon, characters, and writing are original. The title illustration and item photos use AI-generated artwork. Vaultlight was inspired by the dungeon-crawling mechanics of early roguelikes. The renderer uses Three.js 0.180.0 under the MIT license. See `dist/vendor/THREE-LICENSE.txt`.
+
+Cinzel and Instrument Sans are bundled under the SIL Open Font License. [Cinzel license](dist/fonts/cinzel-OFL.txt) · [Instrument Sans license](dist/fonts/instrument-sans-OFL.txt)

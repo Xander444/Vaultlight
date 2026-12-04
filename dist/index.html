@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#121313">
+  <meta name="theme-color" content="#101819">
   <meta name="description" content="An original real-time 3D dungeon roguelike. Descend through 30 shifting floors, recover the Vaultlight, and find your way home.">
   <meta property="og:title" content="Vaultlight">
   <meta property="og:description" content="A real-time dungeon expedition. The light below is your only way home.">
@@ -37,9 +37,7 @@
           <div class="left-col">
             <div class="viewport" id="viewport">
               <section id="landing" class="landing" aria-labelledby="title">
-                <div class="hero-overline"><span></span> THE OSSUARY BELOW</div>
                 <div class="hero-copy">
-                  <p class="hero-kicker">A REAL-TIME DUNGEON ROGUELIKE</p>
                   <h1 id="title">Vaultlight</h1>
                   <p class="hero-text">Descend 30 floors, defeat six guardians, and recover the Vaultlight. Then find your way back to daylight.</p>
                   <div id="landing-difficulty"></div>
@@ -50,7 +48,6 @@
                   </div>
                   <button class="text-button" id="new-run" hidden>Start a new expedition</button>
                 </div>
-                <div class="hero-foot"><span data-icon="layers" aria-hidden="true"></span> PROCEDURAL FLOORS <b></b> ONE LIFE PER EXPEDITION</div>
               </section>
               <canvas id="scene" aria-label="Three-dimensional dungeon" hidden></canvas>
               <div class="damage-vignette" id="damage" aria-hidden="true"></div>
@@ -135,18 +132,18 @@
       </section>
       <section class="collection-page" id="codex" hidden aria-labelledby="codex-title">
         <div class="page-heading">
-          <div><p class="eyebrow">THE OSSUARY FIELD GUIDE</p><h1 id="codex-title">Compendium</h1><p>Study the gear, supplies, and curious magic you can find below.</p></div>
+          <div><h1 id="codex-title">Compendium</h1><p>Weapons, relics, and provisions found in the vault.</p></div>
           <label class="search-field"><span data-icon="search" aria-hidden="true"></span><input id="search" type="search" placeholder="Find an item" aria-label="Find an item"></label>
         </div>
         <div id="filters" class="filters" aria-label="Item categories"></div>
         <div id="catalog-grid" class="catalog-grid"></div>
       </section>
       <section class="collection-page" id="records" hidden aria-labelledby="records-title">
-        <div class="page-heading"><div><p class="eyebrow">EXPEDITION ARCHIVE</p><h1 id="records-title">Records</h1><p>Runs are stored in this browser and ranked by score.</p></div></div>
+        <div class="page-heading"><div><h1 id="records-title">Records</h1><p>Runs are stored in this browser and ranked by score.</p></div></div>
         <div id="records-content"></div>
       </section>
     </main>
-    <footer><span>VAULTLIGHT <i></i> VERSION 2.4</span><button class="text-button" data-dialog="credits">Credits</button></footer>
+    <footer><span>VAULTLIGHT <i></i> VERSION 2.5</span><button class="text-button" data-dialog="credits">Credits</button></footer>
     <dialog id="modal" aria-labelledby="dialog-title"><div class="dialog-head"><div><p id="dialog-kicker" class="eyebrow"></p><h2 id="dialog-title"></h2></div><button class="icon-button" id="close-modal" aria-label="Close" data-icon="close"></button></div><div id="dialog-body" class="dialog-body"></div></dialog>
     <div id="toast" role="status" aria-live="polite" hidden></div>
   </div>

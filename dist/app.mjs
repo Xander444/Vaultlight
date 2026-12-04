@@ -33,7 +33,6 @@ const icons = {
   volume:'<path d="M3 9v6h4l5 4V5L7 9H3Zm12 0a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/>',
   mute:'<path d="M3 9v6h4l5 4V5L7 9H3Zm13 1 5 5m0-5-5 5"/>',
   settings:'<circle cx="12" cy="12" r="3"/><path d="m10 3-1 3-3 1-2-.2-1 3 2 2-.3 3-1 2 2.5 2 2.7-1 2 1 1 2h3l1-3 2-1 2 .7 2-2-1.6-2.4.2-2.5 2-2.1-1.4-2.5-3 .6-2-1-1-2.7z"/>',
-  layers:'<path d="m12 3 9 5-9 5-9-5 9-5Zm-8 9 8 5 8-5M4 16l8 5 8-5"/>',
   pack:'<path d="M9 5V4a3 3 0 0 1 6 0v1m-7 0h8l3 5v10H5V10l3-5ZM5 12h14M9 16h6"/>',
   shield:'<path d="m12 3 7 3v6c0 4.5-3 7-7 9-4-2-7-4.5-7-9V6l7-3Zm-3 9 2 2 4-4"/>',
   heart:'<path d="M20 8c0 5-8 10-8 10s-8-5-8-10a4 4 0 0 1 8-1 4 4 0 0 1 8 1Z"/>',
@@ -167,7 +166,7 @@ const game=new Expedition((event,value)=>{
   if(event==='vfx'){
     if(value.name==='hurt'){
       const el=$('#damage');el.classList.remove('flare');void el.offsetWidth;el.classList.add('flare');
-    } else if(!lowMotion || ['swing','blade','bladeHit','chargeReady','shockwave','rift','cinder','enemyImpact','spellImpact','wardenPhase','damageNumber'].includes(value.name)) scene?.burst(value);
+    } else if(!lowMotion || ['swing','release','blade','bladeHit','chargeReady','shockwave','rift','cinder','enemyImpact','spellImpact','wardenPhase','damageNumber'].includes(value.name)) scene?.burst(value);
   }
   if(event==='relic' && value.length) openModal('relic',value);
   if(event==='merchant'){tradeTab='buy';openModal('merchant');}

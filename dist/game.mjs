@@ -727,7 +727,10 @@ export class Expedition {
     const power=this.weaponPower(d,weapon,unloaded?5-d.power:0);
     p.angle=this.chooseAim(aim,range);
     this.attackUntil=r.clock+rate;
-    this.visual('swing',p.x,p.z,'#e9b67b',{angle:p.angle,range:shot?.65:range});
+    const halfAngle=Math.acos(d.arc??.37);
+    this.combat.strike={angle:p.angle,startAt:r.clock,shot,halfAngle};
+    if (shot) this.visual('release',p.x,p.z,'#e9b67b',{angle:p.angle});
+    else this.visual('swing',p.x,p.z,'#e9b67b',{angle:p.angle,range,halfAngle,direction:1});
     this.sound(shot?'shot':'swing');
     if (shot) {
       const kind=d.projectile??(d.id==='disc'?'disc':d.id==='dart'?'needle':'arrow');
