@@ -2,7 +2,9 @@ import * as T from './vendor/three.module.min.mjs';
 import { FOES, ITEMS, themeAt } from './catalog.mjs';
 import { WIDTH, HEIGHT, clamp, dist, random, tile, visible, altarOffer } from './world.mjs';
 import { SWORD_MOVES, itemPresentation } from './game.mjs';
-import { advanceWalk, HIP_HEIGHT, LEG_SEGMENT } from './motion.mjs';
+import { advanceMotion, advanceWalk, HIP_HEIGHT, LEG_SEGMENT } from './motion.mjs';
+import { buildWeaponModel, buildHeldWeapon, buildDroppedWeapon, buildPhysicalMissile, heldWeaponRoll, poseHeldWeapon, weaponResources } from './weapon-models.mjs';
+export { buildWeaponModel } from './weapon-models.mjs';
 
 const box = new T.BoxGeometry(1,1,1);
 const sphere = new T.IcosahedronGeometry(.5,1);
@@ -148,99 +150,6 @@ function attackArea(attack, outline=false) {
   return new T.Mesh(geometry,lightPaint(attack.tint,.28));
 }
 
-export function buildWeaponModel(id) {
-  const g=new T.Group(), steel='#a5c4cc', trim='#d8ac6e', timber='#875c39';
-  const shaft=(x,z,length,diameter,color=timber)=>
-    shape(g,cylinder,color,x,0,z,diameter,length,diameter,Math.PI/2);
-  if (['sword','greatblade','knife','rapier'].includes(id)) {
-    const wide=id==='greatblade', short=id==='knife';
-    const length=wide?1.15:short?.45:id==='rapier'?1.04:.8, width=wide?.32:short?.15:id==='rapier'?.075:.19;
-    shaft(0,.105,.32,wide?.13:.1,'#4e3529');
-    shape(g,gem,trim,0,0,-.065,.14,.15,.15);
-    shape(g,box,trim,0,.02,.25,width*2.12,.08,.125);
-    shape(g,box,wide?'#7d899e':steel,0,.031,.26+length/2,width,.077,length);
-    for(const side of [-1,1])
-      shape(g,box,'#e0e9e3',side*(width*.43),.045,.26+length/2,.035,.047,length*.97);
-    shape(g,cone,steel,0,.032,.26+length+.085,width,.18,.08,Math.PI/2);
-    if(id==='rapier'){
-      shape(g,sphere,trim,0,.02,.15,.26,.15,.23);
-      shape(g,gem,'#e5e2cb',0,.04,-.08,.12,.12,.13);
-    }
-    if(wide) shape(g,box,'#e09a65',0,.075,.81,.036,.027,1.02);
-    if(short) g.rotation.y=-.17;
-  }
-  if (id==='hammer') {
-    shaft(0,.37,1,.13);
-    shaft(0,.02,.27,.16,'#453623');
-    shape(g,sphere,'#6a6573',0,0,.94,.47,.5,.48);
-    for(let i=0;i<6;i++){
-      const a=i*Math.PI/3;
-      shape(g,box,trim,Math.cos(a)*.19,Math.sin(a)*.19,.94,.17,.095,.47,0,0,a);
-    }
-  }
-  if (id==='spear' || id==='halberd') {
-    shaft(0,.39,1.89,.087);
-    shaft(0,-.37,.44,.115,'#5e4a39');
-    shape(g,box,trim,0,0,1.25,.19,.10,.17);
-    shape(g,gem,steel,0,0,1.52,.26,.12,.59);
-    if(id==='halberd'){
-      shape(g,gem,'#c0d2d2',.23,0,1.31,.56,.09,.44,0,.4,0);
-      shape(g,gem,trim,-.17,0,1.29,.32,.08,.26,0,-.55,0);
-    }
-  }
-  if (id==='axe'){
-    shaft(0,.44,1.16,.135);
-    shape(g,cylinder,'#4c3430',0,0,.13,.16,.32,.16,Math.PI/2);
-    shape(g,gem,steel,.28,0,.92,.70,.10,.59,0,.22);
-    shape(g,box,'#e5d2aa',.17,.02,.92,.24,.07,.18);
-  }
-  if (id==='sickle'){
-    shaft(0,.13,.49,.112);
-    for(let i=0;i<9;i++){
-      const a=i*Math.PI/12-.3;
-      shape(g,gem,i<2?'#9ba7b5':steel,.36-.39*Math.cos(a),0,.46+.41*Math.sin(a),.15,.065,.2,0,-a);
-    }
-  }
-  if (id==='sling'){
-    shape(g,gem,'#aa8583',0,0,.34,.31,.12,.28);
-    for(const side of [-1,1]){
-      shape(g,box,'#ab744e',side*.10,0,.13,.039,.049,.51,0,side*.2);
-      shape(g,gem,'#e1bd90',side*.048,0,-.1,.08,.08,.13);
-    }
-  }
-  if (id==='bow' || id==='crossbow') {
-    const limbs=[[-.66,-.12],[-.56,.13],[-.36,.36],[0,.48],[.36,.36],[.56,.13],[.66,-.12]];
-    for(let i=1;i<limbs.length;i++){
-      const [ax,az]=limbs[i-1],[bx,bz]=limbs[i];
-      shape(g,box,i===3||i===4?trim:timber,(ax+bx)/2,0,(az+bz)/2,.074,.093,
-        Math.hypot(bx-ax,bz-az)+.04,0,Math.atan2(bx-ax,bz-az));
-    }
-    shape(g,box,'#d8cdb7',0,0,-.12,1.32,.024,.024);
-    if(id==='crossbow'){
-      shape(g,box,timber,0,.015,.02,.15,.16,.99);
-      shape(g,box,steel,0,.11,.13,.10,.08,.67);
-      shape(g,box,trim,0,-.10,-.28,.12,.23,.15);
-    } else g.rotation.z=.18;
-  }
-  if (id==='arrow' || id==='dart') {
-    const length=id==='arrow'?.84:.51;
-    for(const side of [-1,0,1]){
-      const x=side*.09,z=.29+side*.11;
-      shaft(x,z,length,.036,id==='arrow'?timber:'#6b8868');
-      shape(g,gem,steel,x,0,z+length/2,.095,.056,.17);
-      if(id==='arrow') shape(g,box,'#d69d61',x,0,z-length*.42,.082,.025,.14);
-    }
-  }
-  if (id==='disc') {
-    const rim=new T.Mesh(ring,new T.MeshStandardMaterial({color:'#c4d0d0',metalness:.64,roughness:.32,side:T.DoubleSide}));
-    rim.position.z=.42;rim.rotation.x=-Math.PI/2;rim.scale.setScalar(.3);g.add(rim);
-    for(let i=0;i<8;i++){
-      const a=i*Math.PI/4;
-      shape(g,gem,i%2===0?steel:trim,Math.sin(a)*.275,0,.42+Math.cos(a)*.275,.075,.056,.17,0,a,0);
-    }
-  }
-  return g;
-}
 function stairMarker(color, up) {
   const obj=new T.Group();
   const trim=plain('#77786d'),metal=plain('#b59662'),glow=plain(color,true);
@@ -295,7 +204,7 @@ function poseLeg(leg,pose) {
   leg.boot.rotation.x=pose.boot;
 }
 
-function delverModel() {
+export function buildDelverModel() {
   const g=new T.Group(),body=new T.Group(),torso=new T.Group();
   g.add(body);body.add(torso);
   const cloth=plain('#255854'), lining=plain('#142c30'), leather=plain('#312822');
@@ -351,34 +260,52 @@ function delverModel() {
   return {g,body,pieces,walk:{phase:0,weight:0}};
 }
 
-function character(tint,index) {
+const foeWeapons={husk:'knife',knight:'spear',shade:'knife',bellkeeper:'hammer',floodmother:'sickle',
+  glassbishop:'rapier',cinderstag:'axe',palejudge:'halberd',warden:'greatblade'};
+
+export function buildFoeModel(index) {
   const g=new T.Group();
   const body=new T.Group();g.add(body);
-  const isMite=index===0, isWisp=index===2, isOracle=index===6;
-  const isLeech=index===3, isMoth=index===4, isShade=index===7;
+  const def=FOES[index], tint=def.color;
+  const isMite=def.id==='mite', isWisp=def.id==='wisp', isOracle=def.id==='oracle';
+  const isLeech=def.id==='leech', isMoth=def.id==='moth', isShade=def.id==='shade';
   const fabric=plain(tint), plate=plain(tint);
   const dark=plain('#282628'), accent=plain(tint,true), metal=plain('#bbb6a5');
   const pieces={};
   if(isMite || isLeech) {
     if(isLeech){
-      for(let i=0;i<5;i++) shape(body,sphere,i%2?dark:fabric,0,.24+i*.026,-.54+i*.19,.30+i*.071,.23+i*.050,.34);
+      pieces.segments=Array.from({length:5},(_,i)=>
+        shape(body,sphere,i%2?dark:fabric,0,.24+i*.026,-.54+i*.19,.30+i*.071,.23+i*.050,.34));
       shape(body,gem,'#c9db97',0,.59,.27,.28,.36,.33,-.3);
-      shape(body,sphere,dark,0,.377,.415,.31,.21,.24);
+      pieces.jaw=new T.Group();pieces.jaw.position.set(0,.38,.35);body.add(pieces.jaw);
+      shape(pieces.jaw,sphere,dark,0,-.02,.079,.31,.21,.24);
+      for(const side of [-1,1]) shape(pieces.jaw,gem,metal,side*.09,.032,.169,.049,.09,.075,0,0,side*.22);
     } else {
       shape(body,sphere,fabric,0,.39,-.095,.68,.54,.82);
       shape(body,gem,dark,0,.53,-.145,.535,.22,.64);
       shape(body,box,dark,0,.43,.25,.38,.28,.35);
+      pieces.legs=[];
+      for(const side of [-1,1]) for(let i=0;i<4;i++){
+        const joint=new T.Group(), knee=new T.Group(), toe=new T.Group();
+        const rest=side*(.42-i*.255);
+        joint.position.set(side*.238,.258,-.285+i*.182);body.add(joint);joint.rotation.y=rest;
+        shape(joint,box,fabric,side*.118,-.028,0,.313,.078,.098,0,0,-side*.19);
+        knee.position.set(side*.235,-.054,0);joint.add(knee);
+        shape(knee,sphere,dark,0,0,0,.092,.098,.102);
+        shape(knee,box,dark,side*.062,-.09,0,.068,.215,.072,0,0,side*.49);
+        toe.position.set(side*.112,-.179,0);knee.add(toe);
+        shape(toe,gem,metal,side*.016,-.012,0,.079,.055,.067);
+        pieces.legs.push({joint,knee,side,rest,offset:(i+Number(side>0))*Math.PI});
+      }
     }
-    for(const side of [-1,1]) {
-      shape(body,gem,accent,side*.14,.47,.46,.08,.08,.08);
-      for(let i=0;i<4;i++) shape(body,box,dark,side*(.36+(i%2)*.05),.19,-.29+i*.19,.49,.07,.09,0,side*(.3-i*.22),side*-.6);
-    }
+    for(const side of [-1,1]) shape(body,gem,accent,side*.14,.47,.46,.08,.08,.08);
   } else if(isWisp || isOracle) {
-    shape(body,sphere,plain(tint,true),0,.83,0,.48,.71,.48);
-    shape(body,gem,plain('#c9eddf',true),0,.91,.02,.38,.5,.38);
+    pieces.core=shape(body,sphere,plain(tint,true),0,.83,0,.48,.71,.48);
+    pieces.crystal=shape(body,gem,plain('#c9eddf',true),0,.91,.02,.38,.5,.38);
+    pieces.orbit=new T.Group();pieces.orbit.position.y=.75;body.add(pieces.orbit);
     for(let i=0;i<4;i++) {
       const a=i*Math.PI/2;
-      shape(body,gem,fabric,Math.sin(a)*.42,.74,Math.cos(a)*.42,.15,.37,.15,0,a,.28);
+      shape(pieces.orbit,gem,fabric,Math.sin(a)*.42,.045*Math.sin(a),Math.cos(a)*.42,.15,.37,.15,0,a,.28);
     }
     shape(body,cone,fabric,0,.56,0,.48,.78,.48,Math.PI);
     if(isOracle){
@@ -403,8 +330,11 @@ function character(tint,index) {
     pieces.cloak=shape(body,cone,cloak,0,.54,-.12,.72,.82,.62,0,.4,0);
     for(const side of [-1,1]) {
       pieces[side===-1?'leftLeg':'rightLeg']=makeLeg(body,side,fabric,dark,plate);
-      shape(body,sphere,plate,side*.29,.83,0,.36,.29,.38);
-      shape(body,box,fabric,side*.33,.66,.022,.15,.34,.18,0,0,side*.2);
+      const arm=new T.Group();arm.position.set(side*.30,.84,.034);body.add(arm);
+      shape(arm,sphere,plate,0,0,0,.32,.255,.315);
+      shape(arm,box,fabric,0,-.142,.026,.16,.262,.177,-.14);
+      shape(arm,sphere,dark,0,-.257,.095,.151,.112,.146);
+      pieces[side===1?'arm':'freeArm']=arm;
     }
     shape(body,box,fabric,0,.68,.04,.39,.49,.32);
     shape(body,box,dark,0,.58,.07,.47,.08,.4);
@@ -417,13 +347,9 @@ function character(tint,index) {
       shape(body,box,metal,0,1.315,.02,.36,.08,.36);
       for(const side of [-1,1]) shape(body,cone,metal,side*.162,1.405,0,.1,.26,.1,0,0,-side*.29);
     }
-    const arm=new T.Group();arm.position.set(.39,.64,.12);body.add(arm);pieces.arm=arm;
-    shape(arm,box,dark,0,0,0,.21,.2,.22);
-    const gear=new T.Group();arm.add(gear);pieces.gear=gear;
-    if(FOES[index]?.boss){
-      const bosses={bellkeeper:'hammer',floodmother:'sickle',glassbishop:'rapier',cinderstag:'axe',palejudge:'halberd',warden:'greatblade'};
-      const def=FOES[index];
-      gear.add(buildWeaponModel(bosses[def.id]));
+    const gear=new T.Group();gear.position.set(0,-.257,.095);pieces.arm.add(gear);pieces.gear=gear;
+    const weapon=buildWeaponModel(foeWeapons[def.id]);weapon.scale.setScalar(def.boss?.86:.66);gear.add(weapon);
+    if(def.boss){
       for(const side of [-1,1]){
         const antler=def.id==='cinderstag';
         shape(body,cone,accent,side*(antler?.32:.23),antler?1.5:1.37,-.09,.11,antler?.54:.28,.13,0,0,-side*.47);
@@ -431,12 +357,88 @@ function character(tint,index) {
       }
       if(def.id==='bellkeeper') shape(body,cylinder,metal,0,.98,-.24,.56,.43,.48);
       if(def.id==='palejudge') shape(body,gem,accent,0,1.56,.11,.22,.39,.22);
-    } else {
-      shape(gear,box,metal,0,.21,.18,.089,.54,.12,.23,0,-.22);
-      shape(gear,box,'#bca18f',0,.074,.16,.21,.07,.1);
     }
   }
   return {g,body,pieces,walk:{phase:index*.38%1,weight:0}};
+}
+
+export function poseFoe(model,foe,time,dt,lowMotion) {
+  const {body,pieces,walk}=model, def=FOES[foe.kind];
+  const travel=model.lastPos?dist(model.lastPos,foe):0;
+  const distance=travel>.9?0:travel;
+  model.lastPos={x:foe.x,z:foe.z};
+  const turn=Math.atan2(Math.sin(foe.angle-(model.heading??foe.angle)),Math.cos(foe.angle-(model.heading??foe.angle)));
+  model.heading=foe.angle;
+  model.bank=((model.bank??0)+clamp(turn,-.17,.17)) * Math.exp(-dt*9);
+  const motionScale=lowMotion?.58:1;
+  const idle=time+foe.id*.173;
+  const hit=clamp((foe.hitUntil-time)/.18,0,1);
+  const attack=foe.attack;
+  if(attack) model.lastAttack=attack;
+  const release=model.lastAttack?.release;
+  const recover=!attack && time>=release?Math.max(0,1-(time-release)/.24):0;
+  const wind=attack?clamp((time-attack.started)/(attack.release-attack.started),0,1):0;
+  const yaw=attack?.angle??(recover?model.lastAttack.angle:foe.angle);
+  model.g.position.set(foe.x,0,foe.z);
+  body.position.y=hit*.048;
+  body.rotation.set(0,yaw,0,'YXZ');
+
+  if(pieces.leftLeg) {
+    const gait=advanceWalk(walk,distance,dt,lowMotion);
+    body.position.y+=gait.bob;
+    body.rotation.x=gait.lean*.073+(recover*.13-wind*.11)*motionScale;
+    poseLeg(pieces.leftLeg,gait.left);
+    poseLeg(pieces.rightLeg,gait.right);
+    pieces.freeArm.rotation.set(-gait.swing*.37-wind*.27-recover*.21,0,-.12);
+    pieces.arm.rotation.set(gait.swing*.26-wind*.87-recover*.34,.11,.19);
+    pieces.cloak.rotation.x=gait.lean*.12+recover*.15;
+    pieces.cloak.rotation.z=gait.swing*.12;
+    const sweep=attack?.shape==='cone' || recover && model.lastAttack.shape==='cone';
+    const aim=yaw+(sweep?(recover?.69*recover:-wind*.74):0);
+    poseHeldWeapon(pieces.gear,aim,.22-wind*.81+recover*.14,def.boss?.14:.04);
+    return;
+  }
+
+  const gait=advanceMotion(walk,distance,dt,lowMotion,pieces.legs?.48:pieces.segments?.68:.91);
+  body.rotation.x=gait.lean*.095;
+  if(pieces.legs){
+    for(const {joint,knee,side,rest,offset} of pieces.legs){
+      const stride=Math.sin(gait.wave+offset)*gait.weight;
+      const lift=Math.max(0,Math.cos(gait.wave+offset))*gait.weight;
+      joint.rotation.y=rest+side*stride*.48;
+      joint.rotation.z=side*(lift*.42+wind*.12);
+      knee.rotation.z=-side*(lift*.38);
+    }
+    body.position.y+=Math.abs(gait.swing)*.036;
+    body.rotation.x+=(-wind*.16+recover*.21)*motionScale;
+  } else if(pieces.segments){
+    for(const [i,segment] of pieces.segments.entries()){
+      const ripple=gait.wave-i*.92;
+      segment.position.x=Math.sin(ripple)*gait.weight*(.145-i*.016);
+      segment.position.y=.24+i*.026+Math.sin(ripple+.8)*gait.weight*.066;
+      segment.rotation.z=Math.sin(ripple)*gait.weight*.18;
+    }
+    pieces.jaw.rotation.x=.02+wind*.45+recover*.25+Math.sin(idle*2.2)*.045;
+    body.rotation.x+=(-wind*.14+recover*.21)*motionScale;
+  } else {
+    body.position.y+=(Math.sin(idle*5.5)*.119+gait.lean*.105)*motionScale;
+    body.rotation.z=clamp(model.bank,-.34,.34)*motionScale;
+    body.rotation.x+=gait.lean*.11+(recover*.22-wind*.14)*motionScale;
+    if(pieces.wings){
+      const flap=Math.sin(idle*(lowMotion?8:17)+gait.wave*.3);
+      pieces.wings.forEach((wing,n)=>{
+        const side=n===0?-1:1;
+        wing.rotation.z=side*(.12+flap*.68)*motionScale;
+        wing.rotation.y=side*(.13-flap*.24)*motionScale;
+      });
+    } else {
+      pieces.orbit.rotation.set(Math.sin(idle*2)*.21,idle*(def.id==='oracle'?-2.1:2.7),.12+wind*.46);
+      pieces.crystal.rotation.y=-idle*1.7;
+      pieces.crystal.rotation.z=Math.sin(idle*2.9)*.21*motionScale;
+      const pulse=1+Math.sin(idle*4.5)*.063+wind*.16;
+      pieces.core.scale.set(.48*pulse,.71*pulse,.48*pulse);
+    }
+  }
 }
 
 export class VaultScene {
@@ -466,7 +468,7 @@ export class VaultScene {
     this.shadow=new T.MeshBasicMaterial({map:shadowTexture(),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4});
     this.shadowGeo=new T.PlaneGeometry(1,1);
     this.extraGeo=new T.CylinderGeometry(.12,.28,.36,8);
-    this.shared=[box,sphere,gem,cone,cylinder,disc,ring,shotGeo,this.shadowGeo,this.extraGeo,this.stone,this.shadow];
+    this.shared=[box,sphere,gem,cone,cylinder,disc,ring,shotGeo,this.shadowGeo,this.extraGeo,this.stone,this.shadow,...weaponResources];
     this.box=new ResizeObserver(()=>this.resize());this.box.observe(canvas);
     this.lastFloor=null;this.fx=[];this.foes=new Map();this.loot=new Map();this.bolts=new Map();this.props=new Map();this.torches=[];
     this.shake=0;this.visualClock=0;
@@ -592,9 +594,22 @@ export class VaultScene {
         shape(booth,box,'#956d50',side*.49,.88,.41,.07,1.43,.07);
         shape(booth,gem,plain('#e2c088',true),side*.47,.91,.10,.14,.16,.15);
       }
-      shape(booth,box,'#683440',0,1.56,.24,1.18,.12,.66,.19);
-      shape(booth,sphere,'#ab7760',0,1.06,-.16,.3,.35,.29);
-      shape(booth,cone,'#af7a76',0,1.20,-.16,.43,.33,.4);
+      const awning=new T.Group();awning.position.set(0,1.56,.24);booth.add(awning);
+      shape(awning,box,'#683440',0,0,0,1.18,.12,.66,.19);
+      for(const x of [-.46,-.22,0,.22,.46])
+        shape(awning,box,'#957553',x,-.075,.35,.054,.112,.031,.19);
+      const merchant=new T.Group();merchant.position.set(0,.01,-.18);booth.add(merchant);
+      shape(merchant,sphere,'#624e4c',0,.73,0,.55,.78,.422);
+      shape(merchant,box,'#ae8358',0,.832,.21,.36,.10,.076,0,0,.36);
+      const hood=new T.Group();hood.position.y=1.12;merchant.add(hood);
+      shape(hood,sphere,'#936d61',0,-.06,0,.34,.35,.3);
+      shape(hood,cone,'#77565f',0,.091,-.055,.45,.329,.407,-.16);
+      shape(hood,sphere,'#563936',0,-.074,.107,.235,.164,.116);
+      for(const x of [-.051,.051]) shape(hood,gem,'#e3bd8c',x,-.066,.158,.046,.031,.023);
+      const hand=new T.Group();hand.position.set(.245,.83,.058);merchant.add(hand);
+      shape(hand,box,'#594341',0,-.091,.082,.13,.244,.145,-.64);
+      shape(hand,sphere,'#ac815e',0,-.151,.169,.15,.100,.125);
+      booth.userData={awning,merchant,hood,hand};
       const mark=discMesh(ring,'#ecc16b',.72);
       mark.position.y=.025;mark.scale.setScalar(.72);booth.add(mark);
       this.group.add(booth);
@@ -636,7 +651,7 @@ export class VaultScene {
       for(const x of [-.2,0,.2]) shape(obj,cone,'#be8572',x,.1,0,.13,.18,.13);
       this.group.add(obj);this.props.set('t'+t.key,obj);
     }
-    this.hero=delverModel();
+    this.hero=buildDelverModel();
     this.hero.lastPos={x:game.p.x,z:game.p.z};
     this.group.add(this.hero.g);
     this.chargeRing=discMesh(ring,'#ffba64',.7);
@@ -864,7 +879,7 @@ export class VaultScene {
     const weapon=game.gear('weapon')?.id;
     if(gear.userData.weapon!==weapon){
       for(const child of [...gear.children]){gear.remove(child);destroy(child,this.shared);}
-      if(weapon) gear.add(buildWeaponModel(weapon));
+      if(weapon) gear.add(buildHeldWeapon(weapon));
       gear.userData.weapon=weapon;
     }
     hero.lastPos={x:p.x,z:p.z};
@@ -883,34 +898,57 @@ export class VaultScene {
     travelLantern.rotation.x=swing;
     freeArm.rotation.set(.09-walk.swing*.42,.07,-.1);
     arm.rotation.set(-.18+walk.swing*.25,.41,.13);
+    let yaw=p.angle,pitch=.13+walk.swing*.09;
+    const roll=heldWeaponRoll(weapon)+.10;
     this.chargeRing.visible=Boolean(charge);
     if(charge){
       const progress=game.specialCharge();
+      const special=game.weaponSpecial();
+      const aimed=special.shape==='shot'||special.shape==='line';
       const scale=.57+progress*.49;
       this.chargeRing.position.set(p.x,.032,p.z);
       this.chargeRing.scale.setScalar(scale);
       this.chargeRing.material.opacity=.28+.51*progress;
-      this.chargeRing.material.color.set(game.weaponSpecial().tint);
-      arm.rotation.set(-.69-progress*.27,1.48+progress*.37,-.5);
-      hero.body.rotation.y=p.angle-.26;
+      this.chargeRing.material.color.set(special.tint);
+      arm.rotation.set(-.69-progress*.27,aimed?.24:1.48+progress*.37,aimed?.19:-.5);
+      hero.body.rotation.y=charge.angle-(aimed?.03:.26);
+      yaw=charge.angle+(aimed?0:.48+progress*.62);
+      pitch=aimed?-.025:-.27-progress*.27;
+      if(special.shape==='shot') freeArm.rotation.x=-.66-progress*.38;
     } else if(move){
       const direction=SWORD_MOVES[move.name]?.direction ?? -1;
+      const aimed=move.special?.shape==='line'||move.special?.shape==='shot';
       const wind=clamp((t-move.startAt)/(move.hitAt-move.startAt),0,1);
       const after=clamp((t-move.hitAt)/.114,0,1);
       const recover=clamp((t-move.hitAt-.10)/(move.endAt-move.hitAt-.10),0,1);
-      const turn=t<move.hitAt ? -.35-wind*1.22 : (-1.34+after*2.83)*(1-recover);
-      arm.rotation.set(-.32-wind*.45+after*.68,direction*turn*.87,.13+direction*after*.35);
-      hero.body.rotation.y=move.angle+direction*turn*.13;
+      const half=move.special?.half??SWORD_MOVES[move.name]?.angle??1.25;
+      const turn=aimed?0:direction*half*(t<move.hitAt?-.29-.71*wind:(2*after-1)*(1-recover));
+      arm.rotation.set(aimed?-.61-.46*wind+.43*recover:-.32-wind*.45+after*.68,turn*.87,.13+direction*after*.35);
+      hero.body.rotation.y=move.angle+turn*.13;
       torso.rotation.y=0;
       if(move.name==='cleave' || move.special?.shape==='ring') arm.rotation.x-=Math.sin(Math.PI*wind)*.84;
-      if(move.special?.shape==='line' || move.special?.shape==='shot') arm.rotation.y*=.24;
+      yaw=move.angle+turn;
+      pitch=aimed?-.02:-.11-.36*wind+.41*after;
     } else if(strike && t-strike.startAt<.25 && t<game.attackUntil){
       const progress=clamp((t-strike.startAt)/.15,0,1);
       const recover=clamp((t-strike.startAt-.15)/.1,0,1);
+      const aimed=strike.shot||weapon==='spear'||weapon==='rapier'||weapon==='knife';
+      const sweep=aimed?0:((2*progress-1)*strike.halfAngle)*(1-recover);
       hero.body.rotation.y=strike.angle;
       torso.rotation.y=0;
-      arm.rotation.set(strike.shot?-.76+progress*.31:-.3-progress*.45,
-        strike.shot?.04:((2*progress-1)*strike.halfAngle)*(1-recover),.11);
+      arm.rotation.set(strike.shot?-.90+progress*.27:aimed?-.7-progress*.19:-.3-progress*.45,sweep,.11);
+      yaw=strike.angle+sweep;
+      pitch=aimed?.01:.12;
+      if(strike.shot) freeArm.rotation.x=-.83+recover*.6;
+    }
+    if(weapon) {
+      const ammunition=gear.children[0].userData.ammunition;
+      if(ammunition) {
+        const justFired=strike?.shot && t-strike.startAt<.105 || move?.special?.shape==='shot' && move.hit && t-move.hitAt<.105;
+        ammunition.visible=!justFired && Boolean(game.specialAmmo(ITEMS[weapon]));
+        ammunition.position.z=weapon==='bow'?.16-(charge?game.specialCharge()*.18:0):.27;
+      }
+      poseHeldWeapon(gear,yaw,pitch,roll);
     }
   }
   dropMesh(spec, game) {
@@ -927,10 +965,7 @@ export class VaultScene {
       shape(hover,cylinder,'#d1ad79',0,.24,0,.2,.44,.2,0,0,.7);
       shape(hover,cylinder,glow,0,.24,0,.22,.09,.22,0,0,.7);
     } else if(item.type==='armor') shape(hover,box,'#aeabb1',0,.27,0,.37,.44,.21,0,0,.21);
-    else if(item.type==='weapon') {
-      const model=buildWeaponModel(item.id);
-      model.position.y=.31;model.rotation.x=-.23;model.scale.setScalar(.57);hover.add(model);
-    }
+    else if(item.type==='weapon') hover.add(buildDroppedWeapon(item.id));
     else if(item.type==='wand') {
       shape(hover,box,glow,0,.25,0,.075,.52,.1,0,.15,-.75);
       shape(hover,box,'#987758',-.11,.135,0,.225,.057,.079);
@@ -975,7 +1010,20 @@ export class VaultScene {
     this.poseHero(game,t,dt);
     const guardian=game.guardian;
     if(this.guardianSeal) this.guardianSeal.visible=Boolean(guardian);
-    if(this.merchantModel) this.merchantModel.visible=dist(f.merchant,p)<vision+1 && visible(f,p.x,p.z,f.merchant.x,f.merchant.z);
+    if(this.merchantModel) {
+      const shop=this.merchantModel, gap=dist(f.merchant,p);
+      shop.visible=gap<vision+1 && visible(f,p.x,p.z,f.merchant.x,f.merchant.z);
+      if(shop.visible){
+        const {awning,merchant,hood,hand}=shop.userData;
+        const sway=this.lowMotion?.48:1;
+        const angle=Math.atan2(p.x-f.merchant.x,p.z-f.merchant.z);
+        merchant.rotation.y=T.MathUtils.damp(merchant.rotation.y,gap<3.2?clamp(angle,-.49,.49):0,6,dt);
+        merchant.position.y=.01+Math.sin(t*2.5)*.024*sway;
+        hood.rotation.x=(Math.sin(t*2.7)*.12+(gap<1.45?.10:0))*sway;
+        hand.rotation.x=-.23+(Math.sin(t*3.37)*.13-(gap<1.45?.34:0))*sway;
+        awning.rotation.x=Math.sin(t*2.2)*.032*sway;
+      }
+    }
     if(this.relicPillar){
       const {shrine,jewel,halo}=this.relicPillar;
       shrine.visible=dist(f.shrine,p)<vision+1 && visible(f,p.x,p.z,f.shrine.x,f.shrine.z);
@@ -992,7 +1040,7 @@ export class VaultScene {
       if(e.hp<=0) continue;
       const d=FOES[e.kind];
       if(!model) {
-        model=character(d.color,e.kind);model.kind=e.kind;
+        model=buildFoeModel(e.kind);model.kind=e.kind;
         model.lastPos={x:e.x,z:e.z};
         model.g.scale.setScalar(d.size??1);
         const shadow=new T.Mesh(this.shadowGeo,this.shadow);shadow.rotation.x=-Math.PI/2;shadow.position.y=.02;shadow.scale.set(1.13,1.13,1);model.g.add(shadow);
@@ -1001,26 +1049,13 @@ export class VaultScene {
       const playerDist=dist(e,p);
       model.g.visible=game.foeVisible(e) && playerDist<vision+1 && visible(f,p.x,p.z,e.x,e.z);
       this.updateTelegraph(model,e.attack??e.afterVolley,playerDist<vision+1&&visible(f,p.x,p.z,e.x,e.z),t);
-      const travelled=dist(model.lastPos,e);
-      model.lastPos={x:e.x,z:e.z};
-      if(!model.g.visible) continue;
-      model.g.position.set(e.x,0,e.z);model.body.rotation.y=e.angle;
-      model.body.position.y=(d.range || d.id==='moth'?.13:0)*Math.sin(t*6+e.id)+(e.hitUntil>t?.056:0);
-      if(model.pieces.leftLeg){
-        const walk=advanceWalk(model.walk,travelled>.9?0:travelled,dt,this.lowMotion);
-        model.body.position.y+=walk.bob;
-        poseLeg(model.pieces.leftLeg,walk.left);
-        poseLeg(model.pieces.rightLeg,walk.right);
-      }
-      for(const [i,wing] of (model.pieces.wings??[]).entries()) {
-        wing.rotation.z=(i===0?-1:1)*Math.sin(t*(this.lowMotion?7:16)+e.id)*.58;
-      }
-      if(model.pieces.arm) model.pieces.arm.rotation.x=e.wind>t?-.85:0;
+      if(model.g.visible) poseFoe(model,e,t,dt,this.lowMotion);
+      else model.lastPos={x:e.x,z:e.z};
     }
     for(const c of f.chests){
       const m=this.props.get('c'+c.key);
       m.visible=dist(c,p)<vision+1 && visible(f,p.x,p.z,c.x,c.z);
-      m.userData.lid.rotation.x=c.open?.92:0;
+      m.userData.lid.rotation.x=T.MathUtils.damp(m.userData.lid.rotation.x,c.open?-.98:0,this.lowMotion?40:11,dt);
     }
     for(const trap of f.traps) this.props.get('t'+trap.key).visible=trap.revealed && !trap.spent && dist(trap,p)<vision && visible(f,p.x,p.z,trap.x,trap.z);
     for(const a of f.loot){
@@ -1034,30 +1069,36 @@ export class VaultScene {
       if(!model) continue;
       model.visible=seen;
       model.position.set(a.x,0,a.z);
-      model.userData.hover.position.y=.112+Math.sin(t*3.7+a.key*.9)*.075;
-      model.userData.hover.rotation.y=(t*1.62+a.key)%(Math.PI*2);
+      const hover=model.userData.hover, speed=this.lowMotion?.65:1.48;
+      hover.position.y=.098+Math.sin(t*3.7+a.key*.9)*(this.lowMotion?.028:.061);
+      hover.rotation.y=(t*speed+a.key)%(Math.PI*2);
     }
     const active=new Set();
     for(const s of game.shots){
       active.add(s.id);
       let m=this.bolts.get(s.id);
-      const isDisc=s.kind==='disc'||s.kind==='returning';
       if(!m){
         const tint=lineColors[s.kind]??'#f4c786';
         m=new T.Group();
-        const core=new T.Mesh(isDisc?ring:shotGeo,lightPaint(tint,.94));
-        const stretched=['arrow','needle','pin','venom'].includes(s.kind);
-        if(isDisc){core.rotation.x=-Math.PI/2;core.scale.set(.22,.17,.2);}
-        else {
-          core.scale.set(.59,.59,stretched?3.05:2.1);
-          if(!this.lowMotion) shape(m,gem,lightPaint(tint,.48),0,0,-.25,.1,.13,stretched?.86:.63);
-        }
+        const physical=buildPhysicalMissile(s.appearance??s.kind);
+        const core=physical??new T.Mesh(shotGeo,lightPaint(tint,.94));
+        if(physical) physical.scale.setScalar(.78);
+        else core.scale.set(.64,.74,2.1);
+        if(!this.lowMotion) shape(m,gem,lightPaint(tint,.48),0,0,-.35,.086,.10,physical?.69:.63);
+        m.userData.core=core;
+        m.userData.magic=!physical;
         m.add(core);
         this.bolts.set(s.id,m);
         this.group.add(m);
       }
       m.position.set(s.x,.48,s.z);
-      m.rotation.y=isDisc?t*16:s.angle;
+      m.rotation.y=s.angle;
+      if(s.kind==='disc'||s.kind==='returning') m.userData.core.rotation.y=t*(this.lowMotion?9:22);
+      if(s.kind==='stone') m.userData.core.rotation.x=t*(this.lowMotion?5:15);
+      if(m.userData.magic){
+        const pulse=Math.sin(t*14+s.id)*(this.lowMotion?.045:.11);
+        m.userData.core.scale.set(.64+pulse,.74+pulse,2.1+pulse*.5);
+      }
     }
     for(const [id,m] of this.bolts) if(!active.has(id)) {
       this.bolts.delete(id);this.group.remove(m);destroy(m,this.shared);

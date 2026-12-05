@@ -445,7 +445,7 @@ export class Expedition {
       this.sound('shot');
       for(const offset of spec.spread ?? [0]){
         this.shoot(p,m.angle+offset,power,range,'player',spec.shot,spec.pierce??1,
-          {slow:spec.slow,poison:spec.poison,returning:spec.returning});
+          {slow:spec.slow,poison:spec.poison,returning:spec.returning,appearance:weapon.id==='crossbow'?'arrow':undefined});
       }
       if (ammo) spendItem(this.run,ammo);
       if (def.consumable) spendItem(this.run,weapon);

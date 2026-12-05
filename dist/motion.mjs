@@ -13,15 +13,21 @@ function legPose(phase,weight,bob) {
   return {hip,knee,boot:-hip-knee-.26*weight*swing};
 }
 
-export function advanceWalk(walk,distance,dt,lowMotion=false) {
+export function advanceMotion(walk,distance,dt,lowMotion=false,stride=.91) {
   const speed=dt>0?distance/dt:0;
-  walk.phase=(walk.phase+distance/.91)%1;
+  walk.phase=(walk.phase+distance/stride)%1;
   walk.weight+=(clamp(speed/2.6,0,1)-walk.weight)*(1-Math.exp(-dt*15));
   const weight=walk.weight*(lowMotion?.64:1);
   const wave=walk.phase*Math.PI*2;
+  return {wave,weight,swing:Math.sin(wave)*weight,lean:Math.min(speed/3.75,1)*weight};
+}
+
+export function advanceWalk(walk,distance,dt,lowMotion=false) {
+  const motion=advanceMotion(walk,distance,dt,lowMotion);
+  const {weight,wave}=motion;
   const bob=-.035*weight*Math.abs(Math.sin(wave));
   return {
-    bob, swing:Math.sin(wave)*weight, lean:Math.min(speed/3.75,1)*weight,
+    ...motion,bob,
     left:legPose(walk.phase,weight,bob), right:legPose((walk.phase+.5)%1,weight,bob)
   };
 }

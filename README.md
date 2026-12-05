@@ -36,7 +36,7 @@ The complete editable web source lives in **dist/**.
 
 The Watchman Blade and Gatebreaker chain three attacks when you tap or hold Attack. The third swing hits harder and staggers lighter foes. Every weapon has a different 3D model and a special move. A chest on the first floor guarantees a second weapon.
 
-Sword and other melee effects follow the same direction as their hit areas. The Delver and humanoid enemies have articulated walking animations tied to the distance they travel.
+Sword and other melee effects follow the same direction as their hit areas. Humanoids have articulated walks, mites step with eight legs, leeches ripple as they crawl, and airborne enemies flap, drift, or bank. The Cairn Merchant gestures as you approach. Weapons have their own 3D geometry, sit in the hand by the grip, and face the direction of their attacks. Arrows, needles, stones, and discs use physical models in flight.
 
 | Weapon | Ability |
 | --- | --- |
