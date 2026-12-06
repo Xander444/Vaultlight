@@ -66,7 +66,9 @@ Weapon hits show damage numbers. Dashes, spell impacts, and enemy defeats have d
 
 ## Guardians and trading
 
-A guardian seals the stairs on floors 5, 10, 15, 20, and 25. Defeating each guardian unlocks the next floor and leaves an upgraded weapon and supplies. On floor 30, the Hollow Warden has 80 extra vitality, enrages earlier, and can rupture the floor where you stand. In-progress saves from versions 1.3 and 1.4 retain their original eight-floor route.
+A guardian seals the stairs on floors 5, 10, 15, 20, and 25. Defeating each guardian unlocks the next floor and leaves an upgraded weapon and supplies. All guardians have 25% more vitality in version 2.7. The change also applies to living guardians in existing expeditions and preserves their remaining vitality percentage.
+
+The Hollow Warden on floor 30 has 704 vitality, enrages earlier than the other guardians, and can rupture the floor where you stand. The Warden calls a Bell Husk and a Censer Wisp at 65% vitality, then a Chapel Sentry, a Marrow Leech, and a Shroud Stalker at 30%. Violet rifts warn where each wave will appear. Surviving reinforcements can pursue you after you take the Vaultlight. In-progress saves from versions 1.3 and 1.4 retain their original eight-floor route.
 
 The Cairn Merchant appears on three seed-specific floors in every new expedition. Buy limited stock and sell unequipped items or entire stacks. Purchases, sales, and the merchant's remaining gold persist when you return.
 

@@ -352,8 +352,11 @@ function renderHUD() {
   $('#boss').hidden=!(boss && boss.alert && dist(boss,p)<10);
   if(boss){
     $('#boss-name').textContent=FOES[boss.kind].name;
-    const enraged=isWardenEnraged(boss,game.mode.rules);
-    $('#boss-phase').hidden=!enraged;
+    const enraged=isWardenEnraged(boss,game.mode.rules), summoning=Boolean(boss.summon);
+    const phase=$('#boss-phase');
+    phase.hidden=!enraged && !summoning;
+    phase.textContent=summoning?'Summoning':'Enraged';
+    phase.classList.toggle('summoning',summoning);
     $('#boss').classList.toggle('enraged',enraged);
     $('#boss-meter').style.width=boss.hp/boss.maxHp*100+'%';
   }
@@ -368,7 +371,7 @@ function help() {
   ];
   return '<p>New expeditions descend 30 procedural floors. A guardian seals the stairs every five floors. After defeating the Hollow Warden, interact with the Vaultlight to take it. Every living enemy on the current floor will come after you while you carry it.</p><div class="control-list">'+
     controls.map(([a,b])=>'<div><span>'+a+'</span><span>'+b+'</span></div>').join('')+
-    '</div><p>Purple shrines offer a choice of one relic. Rare merchants buy unequipped gear and sell supplies. On the ascent, green map tiles mark new passages and red marks sealed routes.</p><p style="margin-top:8px">With a sword equipped, tap or hold Attack for a three-hit combo. Attack as you dash for a dash strike. Each weapon has a chargeable ability. Check the pack for details.</p><p style="margin-top:8px">Walk over loot to collect it. Satchels and rucksacks add pack slots as soon as you pick them up. Equip gear and assign quick slots from the pack. Watch for red attack zones and eat before your satiety runs out.</p><p class="muted" style="margin-top:8px">On touchscreens, the movement pad and action buttons appear inside the dungeon. Menus pause the action.</p>'+
+    '</div><p>Purple shrines offer a choice of one relic. Rare merchants buy unequipped gear and sell supplies. On the ascent, green map tiles mark new passages and red marks sealed routes.</p><p style="margin-top:8px">With a sword equipped, tap or hold Attack for a three-hit combo. Attack as you dash for a dash strike. Each weapon has a chargeable ability. Check the pack for details.</p><p style="margin-top:8px">Walk over loot to collect it. Satchels and rucksacks add pack slots as soon as you pick them up. Equip gear and assign quick slots from the pack. Red areas warn of attacks. Violet rifts mark where the Hollow Warden’s reinforcements will appear. Eat before your satiety runs out.</p><p class="muted" style="margin-top:8px">On touchscreens, the movement pad and action buttons appear inside the dungeon. Menus pause the action.</p>'+
     (helpFromPause?'<div class="dialog-buttons"><button class="secondary" data-dialog="pause">Back to pause menu</button></div>':'');
 }
 function openModal(name, data) {

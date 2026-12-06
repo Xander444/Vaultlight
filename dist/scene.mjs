@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.min.mjs';
 import { FOES, ITEMS, themeAt } from './catalog.mjs';
 import { WIDTH, HEIGHT, clamp, dist, random, tile, visible, altarOffer } from './world.mjs';
 import { SWORD_MOVES, itemPresentation } from './game.mjs';
+import { WARDEN_SUMMON_TINT } from './encounters.mjs';
 import { advanceMotion, advanceWalk, HIP_HEIGHT, LEG_SEGMENT } from './motion.mjs';
 import { buildWeaponModel, buildHeldWeapon, buildDroppedWeapon, buildPhysicalMissile, heldWeaponRoll, poseHeldWeapon, weaponResources } from './weapon-models.mjs';
 export { buildWeaponModel } from './weapon-models.mjs';
@@ -396,6 +397,10 @@ export function poseFoe(model,foe,time,dt,lowMotion) {
     const sweep=attack?.shape==='cone' || recover && model.lastAttack.shape==='cone';
     const aim=yaw+(sweep?(recover?.69*recover:-wind*.74):0);
     poseHeldWeapon(pieces.gear,aim,.22-wind*.81+recover*.14,def.boss?.14:.04);
+    if(foe.summon) {
+      pieces.freeArm.rotation.set(-1.62,0,-.52);
+      body.rotation.x=-.12*motionScale;
+    }
     return;
   }
 
@@ -785,6 +790,40 @@ export class VaultScene {
       fill.scale.set(attack.shape==='lane'?1:reach,1,reach);
     }
   }
+  updateSummonRifts(model,summon,floor,player,vision,time) {
+    if(model.rifts && model.rifts.summon!==summon) {
+      this.group.remove(model.rifts.group);
+      destroy(model.rifts.group,this.shared);
+      model.rifts=null;
+    }
+    if(!summon) return;
+    if(!model.rifts) {
+      const group=new T.Group();
+      const marks=summon.spots.map(spot=>{
+        const rift=new T.Group();
+        rift.position.set(spot.x,.045,spot.z);
+        const outer=discMesh(ring,WARDEN_SUMMON_TINT,.84);
+        outer.scale.setScalar(.67);
+        const inner=discMesh(ring,'#efe0ff',.69);
+        inner.scale.setScalar(.4);
+        const shard=shape(rift,gem,lightPaint(WARDEN_SUMMON_TINT,.65),0,.23,0,.26,.64,.26);
+        rift.add(outer,inner);
+        group.add(rift);
+        return {rift,outer,shard,spot};
+      });
+      this.group.add(group);
+      model.rifts={group,marks,summon};
+    }
+    const progress=clamp((time-summon.started)/(summon.release-summon.started),0,1);
+    for(const {rift,outer,shard,spot} of model.rifts.marks) {
+      rift.visible=dist(spot,player)<vision+1 && visible(floor,player.x,player.z,spot.x,spot.z);
+      outer.material.opacity=.55+.4*progress;
+      if(!this.lowMotion) {
+        shard.position.y=.16+.38*progress;
+        shard.rotation.y=progress*Math.PI;
+      }
+    }
+  }
   energyBurst(v) {
     const group=new T.Group();
     group.position.set(v.x,.12,v.z);
@@ -1035,6 +1074,7 @@ export class VaultScene {
       let model=this.foes.get(e.id);
       if(model && (model.kind!==e.kind || e.hp<=0)) {
         this.updateTelegraph(model,null,false,t);
+        this.updateSummonRifts(model,null);
         this.group.remove(model.g);destroy(model.g,this.shared);this.foes.delete(e.id);model=null;
       }
       if(e.hp<=0) continue;
@@ -1049,6 +1089,7 @@ export class VaultScene {
       const playerDist=dist(e,p);
       model.g.visible=game.foeVisible(e) && playerDist<vision+1 && visible(f,p.x,p.z,e.x,e.z);
       this.updateTelegraph(model,e.attack??e.afterVolley,playerDist<vision+1&&visible(f,p.x,p.z,e.x,e.z),t);
+      if(e.summon || model.rifts) this.updateSummonRifts(model,e.summon,f,p,vision,t);
       if(model.g.visible) poseFoe(model,e,t,dt,this.lowMotion);
       else model.lastPos={x:e.x,z:e.z};
     }

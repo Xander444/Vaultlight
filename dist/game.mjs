@@ -1,7 +1,7 @@
-import { inAttack, isWardenEnraged, planFoeAttack } from './encounters.mjs';
+import { inAttack, isWardenEnraged, planFoeAttack, WARDEN_SUMMON_TINT, WARDEN_WAVES } from './encounters.mjs';
 import { modeFor } from './difficulty.mjs';
 import { ITEMS, ITEM_LIST, RELICS, WEAPON_SPECIALS, MYSTERY, APPEARANCES, SINGULAR, FOES, GUARDIAN_ARMS, LEGACY_DEPTH, PALETTE } from './catalog.mjs';
-import { WIDTH, HEIGHT, clamp, dist, tile, random, createRun, createFloor, strengthenWarden, resaleValue, addRelicShrine, addPackCache, packCapacity, altarOffer, changeEscapeRoutes, addItem, bagItem, removeItem, spendItem, lootRoll, spawnFoe, clearAt, visible, distanceField, reveal } from './world.mjs';
+import { WIDTH, HEIGHT, clamp, dist, tile, random, createRun, createFloor, strengthenGuardian, resaleValue, addRelicShrine, addPackCache, packCapacity, altarOffer, changeEscapeRoutes, addItem, bagItem, removeItem, spendItem, lootRoll, spawnFoe, clearAt, visible, distanceField, reveal } from './world.mjs';
 
 const EMPTY_WEAPON = { name:'Bare hands', power:4, rate:.38, range:1.28 };
 const EMPTY_ARMOR = { name:'Unarmored', guard:0, weight:0 };
@@ -90,7 +90,7 @@ export class Expedition {
     this.rng = random(r.seed ^ (r.depth * 0x1837ba) ^ Math.floor(r.clock * 500));
     const floor=this.floor;
     floor.legacy=this.limit===LEGACY_DEPTH;
-    strengthenWarden(floor);
+    strengthenGuardian(floor);
     addPackCache(floor,r.seed,this.limit);
     addRelicShrine(floor);
     if (this.carryingVaultlight && r.depth < this.limit) {
@@ -849,6 +849,7 @@ export class Expedition {
     this.visual('vanquish',e.x,e.z,d.color,{heavy:d.boss});
     this.log(d.name+' fell.', d.boss?'gold':'plain');
     if (d.boss) {
+      delete e.summon;
       if(r.depth===this.limit) this.addLoot({id:'light'},e.x,e.z);
       else {
         this.receive({id:'coin',count:4+Math.floor(r.depth/5)});
@@ -861,7 +862,7 @@ export class Expedition {
       }
       this.emit('save');
     }
-    else if (!e.pursuer && this.rng()<this.mode.drop) this.addLoot(lootRoll(this.rng,r.depth,this.mode.extraHealingChance),e.x,e.z);
+    else if (!e.pursuer && !e.summoned && this.rng()<this.mode.drop) this.addLoot(lootRoll(this.rng,r.depth,this.mode.extraHealingChance),e.x,e.z);
   }
   addXP(xp) {
     const r=this.run,p=this.p;
@@ -906,6 +907,64 @@ export class Expedition {
     if (!p.hp) this.finish(false,cause);
     return true;
   }
+  wardenSummonSpots(warden, count) {
+    const f=this.floor;
+    const distances=distanceField(f,warden.x,warden.z);
+    const occupied=[...f.enemies.filter(e=>e.hp>0),this.p,f.end,f.start];
+    const candidates=[];
+    for(let i=0;i<distances.length;i++) {
+      if(distances[i]<2 || distances[i]>8) continue;
+      const point={x:i%WIDTH,z:Math.floor(i/WIDTH)};
+      if(occupied.some(e=>dist(e,point)<(e===this.p?1.75:1))) continue;
+      candidates.push({point,priority:Math.abs(distances[i]-4)});
+    }
+    candidates.sort((a,b)=>a.priority-b.priority);
+    const spots=[];
+    for(const {point} of candidates) {
+      if(spots.some(other=>dist(other,point)<1.5)) continue;
+      spots.push(point);
+      if(spots.length===count) break;
+    }
+    return spots;
+  }
+  updateWardenSummon(warden) {
+    const time=this.run.clock,f=this.floor;
+    if(warden.summon) {
+      if(time<warden.summon.release) return true;
+      for(const {x,z,kind} of warden.summon.spots) {
+        const foe=spawnFoe(kind,{x,z},f.depth,f.nextId++);
+        foe.alert=true;
+        foe.summoned=true;
+        foe.cooldown=time+.65;
+        f.enemies.push(foe);
+        if(dist(foe,this.p)<this.viewRange()+1 && visible(f,this.p.x,this.p.z,x,z))
+          this.visual('spellImpact',x,z,WARDEN_SUMMON_TINT,{range:.9});
+      }
+      delete warden.summon;
+      warden.summonWave=(warden.summonWave??0)+1;
+      warden.summonReadyAt=time+2.3;
+      warden.cooldown=time+.45;
+      this.log(warden.summonWave===1?'Reinforcements emerge from the rifts.':'The Warden’s last guard arrives.','warn');
+      this.emit('save');
+      return true;
+    }
+    const wave=WARDEN_WAVES[warden.summonWave??0];
+    if(!wave || warden.hp>warden.maxHp*wave.health || !warden.alert || warden.wind || warden.afterVolley ||
+      time<(warden.summonReadyAt??0) || this.status(warden,'hold')) return false;
+    const spots=this.wardenSummonSpots(warden,wave.enemies.length);
+    if(spots.length<wave.enemies.length) {
+      warden.summonReadyAt=time+.35;
+      return false;
+    }
+    warden.summon={
+      started:time,release:time+1.15,
+      spots:spots.map((point,i)=>({...point,kind:FOES.findIndex(e=>e.id===wave.enemies[i])}))
+    };
+    this.log('The Hollow Warden opens summoning rifts.','warn');
+    this.sound('wardenPhase');
+    this.emit('save');
+    return true;
+  }
   updateFoe(e,dt) {
     const p=this.p,f=this.floor,d=FOES[e.kind],time=this.run.clock;
     if (this.status(e,'poison') && time>=(e.poisonAt??0)) {
@@ -917,6 +976,7 @@ export class Expedition {
       this.fireCrown(e.afterVolley,d,Math.PI/12,12);
       e.afterVolley=null;
     }
+    if (d.id==='warden' && this.updateWardenSummon(e)) return;
     if (this.status(e,'hold')) { e.wind=0; e.attack=null; return; }
     const gap=dist(e,p);
     const line=gap<14 && visible(f,e.x,e.z,p.x,p.z);

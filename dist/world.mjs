@@ -110,14 +110,17 @@ export function spawnFoe(index, point, depth, id) {
     angle:0, fx:{}, alert:false, cooldown: .7, wind:0, route: null, hitUntil:0
   };
 }
-export function strengthenWarden(floor) {
-  if (floor.depth!==DEPTH) return;
-  const warden=floor.enemies.find(e=>FOES[e.kind].id==='warden' && e.hp>0);
-  if (!warden || warden.empowered) return;
-  const healthRatio=warden.hp/warden.maxHp;
-  warden.maxHp+=80;
-  warden.hp=Math.ceil(healthRatio*warden.maxHp);
-  warden.empowered=true;
+export function strengthenGuardian(floor) {
+  const guardian=floor.enemies.find(e=>FOES[e.kind].boss && e.hp>0);
+  if (!guardian || guardian.healthBoosted) return;
+  const healthRatio=guardian.hp/guardian.maxHp;
+  if (floor.depth===DEPTH && FOES[guardian.kind].id==='warden' && !guardian.empowered) {
+    guardian.maxHp+=80;
+    guardian.empowered=true;
+  }
+  guardian.maxHp=Math.round(guardian.maxHp*1.25);
+  guardian.hp=Math.ceil(healthRatio*guardian.maxHp);
+  guardian.healthBoosted=true;
 }
 
 export function createFloor(seed, depth, difficulty = 'standard', maxDepth = DEPTH, difficultyVersion = DIFFICULTY_VERSION) {
@@ -203,8 +206,8 @@ export function createFloor(seed, depth, difficulty = 'standard', maxDepth = DEP
       const warden=floor.enemies.at(-1);
       warden.maxHp+=175;
       warden.hp=warden.maxHp;
-      strengthenWarden(floor);
     }
+    strengthenGuardian(floor);
   }
   if (!legacy && merchantFloors(seed).includes(depth)){
     const stock=createMerchantStock(seed,depth);

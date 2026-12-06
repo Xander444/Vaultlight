@@ -378,6 +378,7 @@ dialog::backdrop{background:#080807bb;backdrop-filter:blur(3px)}
 .damage-number.player{font-style:italic}
 .boss-label{display:flex;align-items:center;justify-content:center;gap:8px}
 .boss-phase{font:700 .69rem var(--sans);color:#ffd2bc;background:#572946;border:1px solid #b6658a;border-radius:3px;padding:2px 5px}
+.boss-phase.summoning{color:#efe0ff;background:#42285c;border-color:#a980c9}
 .boss.enraged .health span{background:linear-gradient(90deg,#ba426d,#f2838b)}
 
 .trade-summary{display:flex;align-items:center;gap:12px;padding:8px 10px;border:1px solid #514234;background:#1c1915;border-radius:6px}

@@ -4,6 +4,11 @@ const WARDEN = {
   rupture: {shape:'ring', range:2.65, wind:.88, power:1.17, tint:'#fc91bb', target:true},
   crown: {shape:'ring', range:2.75, wind:.86, power:.88, tint:'#f68bc0'}
 };
+export const WARDEN_SUMMON_TINT = '#c792ff';
+export const WARDEN_WAVES = [
+  { health:.65, enemies:['husk','wisp'] },
+  { health:.30, enemies:['knight','leech','shade'] }
+];
 const OPENING = ['cleave','lance','crown'];
 const FRENZY = ['lance','crown','cleave','crown'];
 const EMPOWERED_OPENING = ['cleave','lance','rupture','crown'];
